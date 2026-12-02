@@ -56,9 +56,11 @@ fun MainNavigation(model: DisplayViewModel = viewModel()) {
         }
         entry<InformationRoute> { route ->
             val id = ProfileId(route.profile)
+            val units = remember(model, id) { model.imperial(id) }
+            val imperial by units.collectAsStateWithLifecycle(initialValue = false)
             LaunchedEffect(id) { model.readDiagnostics(id) }
             InformationScreen(diagnostics[id], state.snapshots[id],
-                error = errors[id],
+                error = errors[id], imperial = imperial,
                 onBattery = { backStack.add(BatteryRoute(id.value)) },
                 onReload = { model.readDiagnostics(id) }, onClose = close)
         }

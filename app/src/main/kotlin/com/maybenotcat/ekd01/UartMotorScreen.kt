@@ -18,10 +18,7 @@ fun UartMotorScreen(editor: UartMotorEditor, connected: Boolean, onClose: () -> 
     var editing by remember { mutableStateOf<NumberEdit?>(null) }
     LaunchedEffect(editor) { editor.read() }
     Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(16.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(if (editor.protocol == OriginalUartProtocol.TONGSHENG) "Tongsheng UART" else "Bafang UART", style = MaterialTheme.typography.titleLarge)
-            TextButton(onClick = onClose) { Text(stringResource(R.string.close)) }
-        }
+        ScreenHeader(if (editor.protocol == OriginalUartProtocol.TONGSHENG) "Tongsheng UART" else "Bafang UART", onClose)
         Text(stringResource(R.string.uart_local_settings))
         if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }

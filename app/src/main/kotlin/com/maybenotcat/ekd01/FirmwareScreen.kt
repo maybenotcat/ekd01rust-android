@@ -58,10 +58,7 @@ fun FirmwareScreen(updater: FirmwareUpdater, device: DeviceSnapshot?, onClose: (
     }
     Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(stringResource(R.string.firmware_update), style = MaterialTheme.typography.titleLarge)
-            TextButton(onClick = onClose) { Text(stringResource(R.string.close)) }
-        }
+        ScreenHeader(stringResource(R.string.firmware_update), onClose)
         Text(stringResource(R.string.ota_display_only))
         Text("${device?.hardware ?: "—"} · ${device?.buildId ?: "—"}")
         Text(stringResource(stageLabel(state.stage)), style = MaterialTheme.typography.titleMedium)

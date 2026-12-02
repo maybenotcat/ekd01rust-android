@@ -39,6 +39,9 @@ class DisplayViewModel(application: Application) : AndroidViewModel(application)
     private val safeProfiles = app.profiles.profiles.catch { error -> report(null, error.message); emit(emptyList()) }
     private val safeSelected = app.profiles.selected.catch { error -> report(null, error.message); emit(null) }
     private val globalError = combine(operationError, app.devices.error) { operation, repository -> operation ?: repository }
+    private val navigationDevices = app.devices.snapshots.navigationSnapshots()
+    fun telemetry(id: ProfileId) = app.devices.snapshots.liveTelemetry(id) { android.os.SystemClock.elapsedRealtime() }
+    fun imperial(id: ProfileId) = app.devices.snapshots.map { it[id]?.telemetry?.imperial ?: false }.distinctUntilChanged()
     private val profileErrors = MutableStateFlow<Map<ProfileId, String>>(emptyMap())
     val errors = profileErrors.asStateFlow()
     private val mutableSettings = MutableStateFlow<Map<ProfileId, DisplaySettings>>(emptyMap())
@@ -66,8 +69,9 @@ class DisplayViewModel(application: Application) : AndroidViewModel(application)
     init {
         viewModelScope.launch {
             var previouslyReady = emptySet<ProfileId>()
-            app.devices.snapshots.collect { snapshots ->
-                val ready = snapshots.filterValues { it.connection.state == ConnectionState.READY }.keys
+            app.devices.snapshots.map { snapshots ->
+                snapshots.filterValues { it.connection.state == ConnectionState.READY }.keys.toSet()
+            }.distinctUntilChanged().collect { ready ->
                 mutableSettings.update { it.filterKeys { id -> id in ready } }
                 mutableBonds.update { it.filterKeys { id -> id in ready } }
                 mutableDiagnostics.update { it.filterKeys { id -> id in ready } }
@@ -121,7 +125,7 @@ class DisplayViewModel(application: Application) : AndroidViewModel(application)
             mutableDiagnostics.update { it + (id to result) }
         }
     }
-    val state = combine(safeProfiles, safeSelected, app.devices.snapshots, globalError, profileErrors) {
+    val state = combine(safeProfiles, safeSelected, navigationDevices, globalError, profileErrors) {
         profiles, selected, snapshots, error, errors -> DisplayUiState(profiles, selected, snapshots, selected?.let { errors[it] } ?: error)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), DisplayUiState())
     private var walk: Job? = null

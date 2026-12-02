@@ -21,12 +21,9 @@ fun BatteryScreen(sample: BatterySample?, connected: Boolean, onClose: () -> Uni
     val fresh = connected && sample != null && readingTime - sample.receivedMillis in 0..3000
     val data = sample?.data
     Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(16.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(stringResource(R.string.battery), style = MaterialTheme.typography.titleLarge)
-            TextButton(onClick = onClose) { Text(stringResource(R.string.close)) }
-        }
+        ScreenHeader(stringResource(R.string.battery), onClose)
         if (data == null) Text(stringResource(R.string.battery_not_loaded))
-        else LazyColumn {
+        else LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             data.fields.forEach { (field, raw) ->
                 item(key = field.name) {
                     val value = raw.takeIf { fresh }
@@ -40,8 +37,7 @@ fun BatteryScreen(sample: BatterySample?, connected: Boolean, onClose: () -> Uni
                             BatteryField.CYCLES -> "$it"
                         }
                     }
-                    ListItem(headlineContent = { Text(stringResource(batteryLabel(field))) },
-                        trailingContent = { Text(text ?: "—") })
+                    InformationTile(stringResource(batteryLabel(field)), text)
                 }
             }
             if (data.cellsSupported) {

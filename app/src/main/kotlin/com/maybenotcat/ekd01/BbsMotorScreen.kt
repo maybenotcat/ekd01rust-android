@@ -2,6 +2,7 @@ package com.maybenotcat.ekd01
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -20,7 +21,6 @@ fun BbsMotorScreen(editor: BbsMotorEditor, connected: Boolean, preferencesReady:
     var pageName by rememberSaveable { mutableStateOf(BbsPage.GENERAL.name) }
     val page = BbsPage.valueOf(pageName)
     var selectedLevel by rememberSaveable { mutableStateOf<Int?>(null) }
-    var menu by remember { mutableStateOf(false) }
     var number by remember { mutableStateOf<NumberEdit?>(null) }
     var choice by remember { mutableStateOf<BbsParameter?>(null) }
     var rangeChoice by remember { mutableStateOf(false) }
@@ -36,16 +36,13 @@ fun BbsMotorScreen(editor: BbsMotorEditor, connected: Boolean, preferencesReady:
     }
     BackHandler(selectedLevel != null) { selectedLevel = null }
     Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(16.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("BBS-FW", style = MaterialTheme.typography.titleLarge)
-            TextButton(onClick = { if (selectedLevel != null) selectedLevel = null else onClose() }) { Text(stringResource(R.string.close)) }
-        }
-        Box {
-            TextButton(enabled = !state.busy, onClick = { menu = true }) { Text(stringResource(page.label)) }
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                BbsPage.entries.forEach { destination -> DropdownMenuItem(text = { Text(stringResource(destination.label)) }, onClick = {
-                    pageName = destination.name; selectedLevel = null; menu = false
-                }) }
+        ScreenHeader("BBS-FW", { if (selectedLevel != null) selectedLevel = null else onClose() })
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(BbsPage.entries.size) { index ->
+                val destination = BbsPage.entries[index]
+                FilterChip(selected = page == destination, enabled = !state.busy,
+                    onClick = { pageName = destination.name; selectedLevel = null },
+                    label = { Text(stringResource(destination.label)) })
             }
         }
         if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -53,7 +50,7 @@ fun BbsMotorScreen(editor: BbsMotorEditor, connected: Boolean, preferencesReady:
         preferenceError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         if (snapshot?.restartRequired == true || tools?.restartRequired == true) Text(stringResource(R.string.bbs_restart))
         TextButton(enabled = connected && !state.busy, onClick = { editor.read() }) { Text(stringResource(R.string.reload)) }
-        LazyColumn {
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (page == BbsPage.TOOLS) {
                 item { ListItem(headlineContent = { Text(stringResource(R.string.bbs_logging)) }, trailingContent = {
                     Switch(checked = tools?.logging == true, enabled = toolsEditable && tools.logging != null,
@@ -112,7 +109,7 @@ fun BbsMotorScreen(editor: BbsMotorEditor, connected: Boolean, preferencesReady:
     choice?.let { parameter ->
         val options = bbsChoices(parameter.field).orEmpty()
         AlertDialog(onDismissRequest = { choice = null }, title = { Text(stringResource(parameter.field.label())) }, text = {
-            LazyColumn {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(options.size) { value ->
                     if (value in parameter.minimum..parameter.maximum) {
                         TextButton(enabled = editable, onClick = {
@@ -141,4 +138,4 @@ fun BbsMotorScreen(editor: BbsMotorEditor, connected: Boolean, preferencesReady:
         }, dismissButton = { TextButton(onClick = { reset = false }) { Text(stringResource(android.R.string.cancel)) } })
 }
 @Composable
-private fun BbsInfo(label: Int, value: String?) { ListItem(headlineContent = { Text(stringResource(label)) }, supportingContent = { Text(value ?: "—") }) }
+private fun BbsInfo(label: Int, value: String?) { InformationTile(stringResource(label), value) }

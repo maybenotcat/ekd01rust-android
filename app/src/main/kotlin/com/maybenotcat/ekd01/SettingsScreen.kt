@@ -1,6 +1,7 @@
 package com.maybenotcat.ekd01
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -45,51 +46,81 @@ fun SettingsScreen(settings: DisplaySettings?, hardware: String?, activeProtocol
         DisplaySetting.SERVICE_INTERVAL_KM -> (0..10000 step 500).map { SettingOption(it, "$it km") }
         else -> emptyList()
     }
-    Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(16.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(stringResource(R.string.display_settings), style = MaterialTheme.typography.titleLarge)
-            TextButton(onClick = onClose) { Text(stringResource(R.string.close)) }
-        }
-        TextButton(enabled = !busy, onClick = onReload) { Text(stringResource(R.string.reload)) }
-        TextButton(enabled = !busy, onClick = onClients) { Text(stringResource(R.string.remembered_clients)) }
-        TextButton(onClick = onFirmware) { Text(stringResource(R.string.firmware_update)) }
-        if (activeProtocol != null && activeProtocol in 0..3) TextButton(enabled = !busy, onClick = onMotor) { Text(stringResource(R.string.motor_settings)) }
-        if (settings == null) Text(stringResource(R.string.settings_not_loaded))
-        else LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            items(DisplaySetting.entries.size) { index ->
-                val field = DisplaySetting.entries[index]
-                val current = settings.values[field]
-                val visible = when (field) {
-                    DisplaySetting.MOTOR_PROTOCOL -> hardware == "UART"
-                    DisplaySetting.ASSIST_LEVELS -> activeProtocol != 1
-                    DisplaySetting.POWER_MODE -> activeProtocol == 0 || activeProtocol == 3
-                    DisplaySetting.BBS_RANGE_MODE -> activeProtocol == 3 && settings.values[DisplaySetting.MOTOR_PROTOCOL] == 3
-                    else -> true
+    val groups = listOf(
+        R.string.settings_appearance to listOf(DisplaySetting.THEME, DisplaySetting.BRIGHTNESS, DisplaySetting.FLIP_SCREEN,
+            DisplaySetting.IMPERIAL, DisplaySetting.LANGUAGE, DisplaySetting.AUTO_OFF_MINUTES),
+        R.string.settings_ride to listOf(DisplaySetting.ASSIST_LEVELS, DisplaySetting.BATTERY_SOURCE,
+            DisplaySetting.MOTOR_PROTOCOL, DisplaySetting.POWER_MODE, DisplaySetting.BBS_RANGE_MODE),
+        R.string.settings_connection to listOf(DisplaySetting.BLUETOOTH),
+        R.string.settings_maintenance to listOf(DisplaySetting.SERVICE_INTERVAL_KM),
+    )
+    fun visible(field: DisplaySetting): Boolean = when (field) {
+        DisplaySetting.MOTOR_PROTOCOL -> hardware == "UART"
+        DisplaySetting.ASSIST_LEVELS -> activeProtocol != 1
+        DisplaySetting.POWER_MODE -> activeProtocol == 0 || activeProtocol == 3
+        DisplaySetting.BBS_RANGE_MODE -> activeProtocol == 3 && settings?.values?.get(DisplaySetting.MOTOR_PROTOCOL) == 3
+        else -> true
+    }
+    Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 16.dp)) {
+        Spacer(Modifier.height(12.dp))
+        ScreenHeader(stringResource(R.string.display_settings), onClose)
+        LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
+            item {
+                SettingsCard {
+                    if (activeProtocol != null && activeProtocol in 0..3) {
+                        NavigationRow(stringResource(R.string.motor_settings),
+                            subtitle = when (activeProtocol) { 0 -> "Bafang CAN"; 1 -> "Tongsheng UART"; 2 -> "Bafang UART"; else -> "BBS-FW" },
+                            enabled = !busy, onClick = onMotor)
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    }
+                    NavigationRow(stringResource(R.string.firmware_update), onClick = onFirmware)
                 }
-                if (current != null && visible) {
-                    val boolean = field in listOf(DisplaySetting.IMPERIAL, DisplaySetting.BLUETOOTH, DisplaySetting.FLIP_SCREEN)
-                    ListItem(headlineContent = { Text(stringResource(settingLabel(field))) },
-                        supportingContent = { if (!boolean) Text(options(field).firstOrNull { it.value == current }?.name ?: "$current") },
-                        trailingContent = {
-                            if (boolean) Switch(checked = current != 0, enabled = !busy, onCheckedChange = { onWrite(field, if (it) 1 else 0) })
-                            else TextButton(enabled = !busy, onClick = { editing = field }) { Text(stringResource(R.string.change)) }
-                        })
+            }
+            if (settings == null) item {
+                Spacer(Modifier.height(16.dp))
+                MessageCard(stringResource(R.string.settings_not_loaded))
+            }
+            if (busy) item { LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 12.dp)) }
+            groups.forEach { (title, fields) ->
+                val available = fields.filter { visible(it) && settings?.values?.containsKey(it) == true }
+                if (available.isNotEmpty() || title == R.string.settings_connection || title == R.string.settings_maintenance) {
+                    item(key = title) {
+                        SectionTitle(stringResource(title))
+                        SettingsCard {
+                            available.forEachIndexed { index, field ->
+                                val current = settings!!.values.getValue(field)
+                                val boolean = field in listOf(DisplaySetting.IMPERIAL, DisplaySetting.BLUETOOTH, DisplaySetting.FLIP_SCREEN)
+                                if (index > 0) HorizontalDivider(Modifier.padding(horizontal = 18.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                                if (boolean) ListItem(headlineContent = { Text(stringResource(settingLabel(field))) },
+                                    trailingContent = { Switch(checked = current != 0, enabled = !busy,
+                                        onCheckedChange = { onWrite(field, if (it) 1 else 0) }) })
+                                else NavigationRow(stringResource(settingLabel(field)),
+                                    options(field).firstOrNull { it.value == current }?.name ?: "$current", !busy) { editing = field }
+                            }
+                            if (title == R.string.settings_connection) {
+                                if (available.isNotEmpty()) HorizontalDivider(Modifier.padding(horizontal = 18.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                                NavigationRow(stringResource(R.string.remembered_clients), enabled = !busy, onClick = onClients)
+                            }
+                            if (title == R.string.settings_maintenance) {
+                                if (available.isNotEmpty()) HorizontalDivider(Modifier.padding(horizontal = 18.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                                NavigationRow(stringResource(R.string.set_clock), enabled = !busy && settings != null) {
+                                    val clock = java.time.LocalTime.now()
+                                    android.app.TimePickerDialog(context, { _, hour, minute ->
+                                        onAction(DisplayAction.SET_CLOCK, hour, minute)
+                                    }, clock.hour, clock.minute, true).show()
+                                }
+                                DisplayAction.entries.filter { it != DisplayAction.SET_CLOCK }.forEach { action ->
+                                    HorizontalDivider(Modifier.padding(horizontal = 18.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                                    NavigationRow(stringResource(actionLabel(action)), enabled = !busy && settings != null) { confirmation = action }
+                                }
+                            }
+                        }
+                    }
                 }
             }
             item {
-                HorizontalDivider()
-                TextButton(enabled = !busy, onClick = {
-                    val clock = java.time.LocalTime.now()
-                    android.app.TimePickerDialog(context, { _, hour, minute ->
-                        onAction(DisplayAction.SET_CLOCK, hour, minute)
-                    }, clock.hour, clock.minute, true).show()
-                }) { Text(stringResource(R.string.set_clock)) }
-            }
-            items(4) { index ->
-                val action = DisplayAction.entries[index]
-                TextButton(enabled = !busy, onClick = { confirmation = action }) {
-                    Text(stringResource(actionLabel(action)))
-                }
+                TextButton(enabled = !busy, onClick = onReload,
+                    modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) { Text(stringResource(R.string.reload)) }
             }
         }
     }
@@ -106,7 +137,9 @@ fun SettingsScreen(settings: DisplaySettings?, hardware: String?, activeProtocol
         AlertDialog(onDismissRequest = { editing = null }, title = { Text(stringResource(settingLabel(field))) },
             text = { LazyColumn { items(options(field).size) { index ->
                 val option = options(field)[index]
-                TextButton(enabled = !busy, onClick = { onWrite(field, option.value); editing = null }) { Text(option.name) }
+                ListItem(headlineContent = { Text(option.name) },
+                    leadingContent = { RadioButton(selected = settings?.values?.get(field) == option.value, onClick = null) },
+                    modifier = Modifier.clickable(enabled = !busy) { onWrite(field, option.value); editing = null })
             } } }, confirmButton = { TextButton(onClick = { editing = null }) { Text(stringResource(android.R.string.cancel)) } })
     }
 }
@@ -133,4 +166,18 @@ private fun settingLabel(field: DisplaySetting): Int = when (field) {
     DisplaySetting.POWER_MODE -> R.string.setting_power_mode
     DisplaySetting.SERVICE_INTERVAL_KM -> R.string.setting_service_interval
     DisplaySetting.BBS_RANGE_MODE -> R.string.setting_range_mode
+}
+
+@androidx.compose.ui.tooling.preview.Preview(name = "Settings EN", locale = "en", widthDp = 360, heightDp = 800)
+@androidx.compose.ui.tooling.preview.Preview(name = "Settings RU large text", locale = "ru", fontScale = 1.3f, widthDp = 360, heightDp = 800)
+@Composable
+private fun SettingsPreview() = com.maybenotcat.ekd01.ui.theme.EKD01Theme(darkTheme = false) {
+    Surface(color = MaterialTheme.colorScheme.background) {
+        SettingsScreen(DisplaySettings(1, mapOf(DisplaySetting.THEME to 0, DisplaySetting.BRIGHTNESS to 4,
+            DisplaySetting.FLIP_SCREEN to 0, DisplaySetting.IMPERIAL to 0, DisplaySetting.LANGUAGE to 0,
+            DisplaySetting.AUTO_OFF_MINUTES to 5, DisplaySetting.ASSIST_LEVELS to 5,
+            DisplaySetting.BATTERY_SOURCE to 0, DisplaySetting.BLUETOOTH to 1,
+            DisplaySetting.POWER_MODE to 0, DisplaySetting.SERVICE_INTERVAL_KM to 500)),
+            "CAN", 0, false, { _, _ -> }, { _, _, _ -> }, {}, {}, {}, {}, {})
+    }
 }

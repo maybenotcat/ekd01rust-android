@@ -2,7 +2,6 @@ package com.maybenotcat.ekd01
 
 import android.Manifest
 import android.os.Build
-import android.os.SystemClock
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
@@ -16,13 +15,16 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.maybenotcat.ekd01.device.ConnectionState
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DisplayScreen(model: DisplayViewModel,
                   onSettings: (com.maybenotcat.ekd01.device.ProfileId) -> Unit,
@@ -43,104 +45,136 @@ fun DisplayScreen(model: DisplayViewModel,
     }
     val profile = state.profiles.firstOrNull { it.id == state.selected }
     val snapshot = state.snapshots[state.selected]
-    var now by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
-    LaunchedEffect(Unit) { while (true) { delay(500); now = SystemClock.elapsedRealtime() } }
-    // The timer triggers expiry without incoming packets. Read the clock again
-    // on recomposition so a new packet cannot be newer than the last timer tick.
-    val readingTime = maxOf(now, SystemClock.elapsedRealtime())
-    val data = snapshot?.takeIf { it.fresh(readingTime) }?.telemetry
     val ready = snapshot?.connection?.state == ConnectionState.READY
     val pager = rememberPagerState(initialPage = 1) { 2 }
-    Scaffold { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(profile?.name ?: stringResource(R.string.no_display), style = MaterialTheme.typography.titleLarge)
-                TextButton(onClick = {
+    val contextDescription = stringResource(R.string.display_options)
+    val navigationScope = rememberCoroutineScope()
+    LaunchedEffect(pager.currentPage) { model.stopWalk() }
+    Scaffold(containerColor = MaterialTheme.colorScheme.background, bottomBar = {
+        NavigationBar(containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp) {
+            NavigationBarItem(selected = pager.currentPage == 1,
+                onClick = { navigationScope.launch { pager.animateScrollToPage(1) } },
+                icon = { NavigationIcon(NavigationSymbol.RIDE) }, label = { Text(stringResource(R.string.ride_dashboard)) })
+            NavigationBarItem(selected = pager.currentPage == 0,
+                onClick = { navigationScope.launch { pager.animateScrollToPage(0) } },
+                icon = { NavigationIcon(NavigationSymbol.TELEMETRY) }, label = { Text(stringResource(R.string.nav_telemetry)) })
+            NavigationBarItem(selected = false, enabled = ready && profile != null,
+                onClick = { profile?.let { model.stopWalk(); onSettings(it.id) } },
+                icon = { NavigationIcon(NavigationSymbol.SETTINGS) }, label = { Text(stringResource(R.string.nav_settings)) })
+        }
+    }) { padding ->
+        Column(Modifier.fillMaxSize().padding(padding)) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
+                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(Modifier.weight(1f)) {
+                    Text(profile?.name ?: stringResource(R.string.no_display), style = MaterialTheme.typography.titleLarge,
+                        maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        val dot = if (ready) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                        androidx.compose.foundation.Canvas(Modifier.size(6.dp)) { drawCircle(dot) }
+                        Text(stringResource(if (ready) R.string.connected else R.string.disconnected),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+                FilledTonalButton(onClick = {
                     val requested = if (Build.VERSION.SDK_INT >= 31) arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
                         else arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)
                     permissions.launch(requested)
                 }) { Text(stringResource(R.string.devices)) }
             }
-            if (state.profiles.size > 1) LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (state.profiles.size > 1) LazyRow(contentPadding = PaddingValues(horizontal = 20.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(state.profiles.size, key = { state.profiles[it].id.value }) { index ->
                     val entry = state.profiles[index]
                     FilterChip(selected = entry.id == profile?.id,
                         onClick = { model.select(entry.id) }, label = { Text(entry.name) })
                 }
             }
-            Text(stringResource(if (ready) R.string.connected else R.string.disconnected))
-            if (!ready) snapshot?.connection?.reason?.let {
-                Text(it, color = MaterialTheme.colorScheme.error)
-                if (profile?.stableIdentity != null) Text(stringResource(R.string.pairing_recovery))
-            }
-            if (!ready && profile != null) Button(onClick = { model.reconnect(profile.id) }) { Text(stringResource(R.string.connect)) }
-            if (permissionsDenied) Text(stringResource(R.string.bluetooth_permission_required), color = MaterialTheme.colorScheme.error)
-            (state.error ?: scanError)?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             HorizontalPager(pager, Modifier.weight(1f)) { page ->
-                // A rightward swipe from the main page reveals extended telemetry.
-                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    if (page == 1) {
-                        MainReadings(data)
-                        if (profile != null) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                                Button(enabled = ready && data != null && data.assist > 0, onClick = { model.assist(profile.id, (data!!.assist - 1).coerceAtLeast(0)) }) { Text("−") }
-                                Text("${data?.assist ?: "—"}", style = MaterialTheme.typography.headlineLarge)
-                                Button(enabled = ready && data != null && data.assist < data.levels, onClick = { model.assist(profile.id, data!!.assist + 1) }) { Text("+") }
-                            }
-                            Row { Text(stringResource(R.string.lights)); Switch(checked = data?.lights == true, enabled = ready,
-                                onCheckedChange = { model.lights(profile.id, it) }) }
-                            TextButton(enabled = ready, onClick = { shutdown = true }) { Text(stringResource(R.string.power_off)) }
-                            TextButton(enabled = ready, onClick = {
-                                model.stopWalk()
-                                onSettings(profile.id)
-                            }) { Text(stringResource(R.string.display_settings)) }
-                            TextButton(enabled = ready, onClick = {
-                                model.stopWalk(); onInformation(profile.id)
-                            }) { Text(stringResource(R.string.information)) }
-                            val owner = profile.id
-                            DisposableEffect(owner, ready) { onDispose { model.stopWalk() } }
-                            Surface(color = MaterialTheme.colorScheme.secondaryContainer,
-                                modifier = Modifier.fillMaxWidth().pointerInput(owner, ready) {
-                                    if (ready) detectTapGestures(onPress = {
-                                        model.startWalk(owner)
-                                        try { tryAwaitRelease() } finally { model.stopWalk() }
-                                    })
-                                }) {
-                                Text(stringResource(R.string.hold_walk), Modifier.padding(16.dp))
+                // A rightward swipe from the ride page reveals extended telemetry.
+                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(0.dp)) {
+                    if (profile == null) {
+                        MessageCard(stringResource(R.string.devices_empty))
+                        Spacer(Modifier.height(12.dp))
+                    }
+                    if (!ready) {
+                        snapshot?.connection?.reason?.let {
+                            MessageCard(it, error = true)
+                            if (profile?.stableIdentity != null) {
+                                Spacer(Modifier.height(8.dp))
+                                MessageCard(stringResource(R.string.pairing_recovery))
                             }
                         }
-                    } else {
-                        ExtendedReadings(data)
+                        if (profile != null) Button(onClick = { model.reconnect(profile.id) }, modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
+                            Text(stringResource(R.string.connect))
+                        }
                     }
+                    if (permissionsDenied) MessageCard(stringResource(R.string.bluetooth_permission_required), error = true)
+                    (state.error ?: scanError)?.let { MessageCard(it, error = true) }
+                    if (page == 1) {
+                        LiveRideContent(model, profile?.id, ready,
+                            onInformation = onInformation, onShutdown = { shutdown = true })
+                    } else {
+                        Text(stringResource(R.string.extended_telemetry), style = MaterialTheme.typography.titleLarge,
+                            modifier = Modifier.padding(top = 8.dp, bottom = 16.dp))
+                        LiveExtendedContent(model, profile?.id)
+                    }
+                    Spacer(Modifier.height(20.dp))
                 }
             }
         }
     }
-    if (showDevices) AlertDialog(onDismissRequest = { showDevices = false; model.scanner.stop() },
-        title = { Text(stringResource(R.string.devices)) }, text = {
-            LazyColumn {
-                item { Text(stringResource(R.string.pairing_instruction)) }
-                scanError?.let { message ->
-                    item { Text(message, color = MaterialTheme.colorScheme.error) }
-                }
-                items(state.profiles.size, key = { state.profiles[it].id.value }) { index ->
-                    val entry = state.profiles[index]
-                    ListItem(headlineContent = { TextButton(onClick = { model.select(entry.id); showDevices = false }) { Text(entry.name) } },
-                        supportingContent = { Text(entry.address) },
-                        trailingContent = { Column {
-                            TextButton(onClick = { if (entry.reconnect) model.disconnect(entry.id) else model.reconnect(entry.id) }) {
-                                Text(stringResource(if (entry.reconnect) R.string.disconnect else R.string.connect))
+    if (showDevices) ModalBottomSheet(onDismissRequest = { showDevices = false; model.scanner.stop() }) {
+        var profileMenu by remember { mutableStateOf<com.maybenotcat.ekd01.device.ProfileId?>(null) }
+        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 560.dp), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            item {
+                Text(stringResource(R.string.devices), style = MaterialTheme.typography.headlineMedium)
+                Spacer(Modifier.height(8.dp))
+                Text(stringResource(R.string.pairing_instruction), style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            scanError?.let { message -> item { MessageCard(message, error = true) } }
+            if (state.profiles.isNotEmpty()) item { SectionTitle(stringResource(R.string.devices_saved)) }
+            items(state.profiles.size, key = { "saved:" + state.profiles[it].id.value }) { index ->
+                val entry = state.profiles[index]
+                SettingsCard {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            NavigationRow(entry.name, entry.address) { model.select(entry.id); showDevices = false; model.scanner.stop() }
+                        }
+                        Box {
+                            TextButton(onClick = { profileMenu = entry.id }, modifier = Modifier.semantics {
+                                contentDescription = contextDescription
+                            }) { Text("···", style = MaterialTheme.typography.titleLarge) }
+                            DropdownMenu(expanded = profileMenu == entry.id, onDismissRequest = { profileMenu = null }) {
+                                DropdownMenuItem(text = { Text(stringResource(if (entry.reconnect) R.string.disconnect else R.string.connect)) },
+                                    onClick = { profileMenu = null; if (entry.reconnect) model.disconnect(entry.id) else model.reconnect(entry.id) })
+                                DropdownMenuItem(text = { Text(stringResource(R.string.rename_profile)) },
+                                    onClick = { profileMenu = null; profileName = entry.name; renaming = entry })
+                                DropdownMenuItem(text = { Text(stringResource(R.string.forget_profile)) },
+                                    onClick = { profileMenu = null; forgetting = entry })
                             }
-                            TextButton(onClick = { profileName = entry.name; renaming = entry }) { Text(stringResource(R.string.rename_profile)) }
-                            TextButton(onClick = { forgetting = entry }) { Text(stringResource(R.string.forget_profile)) }
-                        } })
-                }
-                if (scanning) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
-                items(discovered.size) { index -> val entry = discovered[index]
-                    TextButton(onClick = { model.add(entry); showDevices = false }) { Text("${entry.name} · ${entry.address}") }
+                        }
+                    }
                 }
             }
-        }, confirmButton = { TextButton(onClick = { model.scanner.start() }) { Text(stringResource(R.string.scan)) } })
+            item {
+                SectionTitle(stringResource(R.string.devices_nearby))
+                Button(onClick = { model.scanner.start() }, enabled = !scanning, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.scan))
+                }
+            }
+            if (scanning) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+            items(discovered.size, key = { "nearby:" + discovered[it].address }) { index ->
+                val entry = discovered[index]
+                SettingsCard { NavigationRow(entry.name, entry.address) { model.add(entry); showDevices = false } }
+            }
+        }
+    }
     forgetting?.let { entry -> AlertDialog(onDismissRequest = { forgetting = null },
         title = { Text(stringResource(R.string.forget_profile)) }, text = { Text(stringResource(R.string.forget_profile_confirm, entry.name)) },
         confirmButton = { TextButton(onClick = { model.forget(entry.id); forgetting = null }) { Text(stringResource(R.string.forget_profile)) } },
@@ -156,3 +190,33 @@ fun DisplayScreen(model: DisplayViewModel,
         dismissButton = { TextButton(onClick = { shutdown = false }) { Text(stringResource(android.R.string.cancel)) } })
 }
 
+
+/** Only live measurements collect the fast telemetry stream. Navigation,
+ * device management and the screen chrome observe connection metadata only. */
+@Composable
+private fun LiveRideContent(model: DisplayViewModel, id: com.maybenotcat.ekd01.device.ProfileId?, ready: Boolean,
+                            onInformation: (com.maybenotcat.ekd01.device.ProfileId) -> Unit, onShutdown: () -> Unit) {
+    val readings = remember(model, id) { id?.let { model.telemetry(it) } ?: kotlinx.coroutines.flow.flowOf(null) }
+    val data by readings.collectAsStateWithLifecycle(initialValue = null)
+    MainReadings(data)
+    id?.let { owner -> key(owner) {
+        DisposableEffect(owner, ready) { onDispose { model.stopWalk() } }
+        RideControls(data?.assist, data?.levels, data?.lights, ready,
+            onAssist = { model.assist(owner, it) }, onLights = { model.lights(owner, it) },
+            onWalkStart = { model.startWalk(owner) }, onWalkStop = { model.stopWalk() },
+            onShutdown = onShutdown)
+        Spacer(Modifier.height(12.dp))
+        SettingsCard {
+            NavigationRow(stringResource(R.string.information), enabled = ready) {
+                model.stopWalk(); onInformation(owner)
+            }
+        }
+    } }
+}
+
+@Composable
+private fun LiveExtendedContent(model: DisplayViewModel, id: com.maybenotcat.ekd01.device.ProfileId?) {
+    val readings = remember(model, id) { id?.let { model.telemetry(it) } ?: kotlinx.coroutines.flow.flowOf(null) }
+    val data by readings.collectAsStateWithLifecycle(initialValue = null)
+    ExtendedReadings(data)
+}

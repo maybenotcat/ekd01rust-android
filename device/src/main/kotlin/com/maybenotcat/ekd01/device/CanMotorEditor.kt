@@ -32,13 +32,16 @@ class CanMotorEditor(private val operations: MotorOperations, private val scope:
         }
     }
     fun writeBasic(values: CanBasicSettings) {
-        val before = state.value.snapshot?.takeIf { it.editable && !state.value.busy } ?: return
+        val before = state.value.snapshot?.takeIf { it.target == CanSettingsTarget.BASIC && it.editable && !state.value.busy } ?: return
         if (before.basic == values) return
         val payload = before.writeBasic(values)
         write(before, payload) { it.basic == values }
     }
-    fun writeParameter(parameter: Int, level: Int, value: Int) {
-        val before = state.value.snapshot?.takeIf { it.editable && !state.value.busy } ?: return
+    fun writeParameter(target: CanSettingsTarget, parameter: Int, level: Int, value: Int) {
+        // A callback from a disposed tab must not modify the newly selected block.
+        val before = state.value.snapshot?.takeIf {
+            target != CanSettingsTarget.BASIC && it.target == target && it.editable && !state.value.busy
+        } ?: return
         if (before.parameter(parameter, level) == value) return
         val payload = before.writeParameter(parameter, level, value)
         write(before, payload) { it.parameter(parameter, level) == value }

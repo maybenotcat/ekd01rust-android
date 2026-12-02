@@ -15,19 +15,16 @@ fun ClientsScreen(list: BondList?, busy: Boolean, error: String?, onReload: () -
                   onRevoke: (BondIdentity) -> Unit, onClose: () -> Unit) {
     var selected by remember { mutableStateOf<BondIdentity?>(null) }
     Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(16.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(stringResource(R.string.remembered_clients), style = MaterialTheme.typography.titleLarge)
-            TextButton(onClick = onClose) { Text(stringResource(R.string.close)) }
-        }
+        ScreenHeader(stringResource(R.string.remembered_clients), onClose)
         Text(stringResource(R.string.clients_policy))
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         TextButton(enabled = !busy, onClick = onReload) { Text(stringResource(R.string.reload)) }
-        if (list != null) LazyColumn {
+        if (list != null) LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(list.clients.size) { index ->
                 val client = list.clients[index]
-                ListItem(headlineContent = { Text(client.displayAddress) }, trailingContent = {
+                SettingsCard { ListItem(headlineContent = { Text(client.displayAddress) }, trailingContent = {
                     TextButton(enabled = !busy, onClick = { selected = client }) { Text(stringResource(R.string.revoke_client)) }
-                })
+                }) }
             }
         }
     }

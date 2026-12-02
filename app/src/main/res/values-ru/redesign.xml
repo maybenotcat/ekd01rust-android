@@ -1,0 +1,18 @@
+<resources>
+    <string name="ride_dashboard">Поездка</string>
+    <string name="ride_controls">Управление</string>
+    <string name="ride_assistance">Ассист</string>
+    <string name="ride_speed">Скорость</string>
+    <string name="settings_appearance">Экран и оформление</string>
+    <string name="settings_ride">Поездка и батарея</string>
+    <string name="settings_connection">Подключение и устройство</string>
+    <string name="settings_maintenance">Обслуживание</string>
+    <string name="assist_decrease">Уменьшить ассист</string>
+    <string name="assist_increase">Увеличить ассист</string>
+    <string name="devices_saved">Ваши дисплеи</string>
+    <string name="devices_nearby">Дисплеи поблизости</string>
+    <string name="devices_empty">Добавьте дисплей, чтобы видеть данные поездки.</string>
+    <string name="display_options">Действия с дисплеем</string>
+    <string name="nav_telemetry">Данные</string>
+    <string name="nav_settings">Настройки</string>
+</resources>

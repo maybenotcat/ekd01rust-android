@@ -14,18 +14,16 @@ import com.maybenotcat.ekd01.device.ConnectionState
 import java.util.Locale
 
 @Composable
-fun InformationScreen(data: Diagnostics?, device: DeviceSnapshot?, error: String? = null, onBattery: () -> Unit, onReload: () -> Unit, onClose: () -> Unit) {
-    val units = RideUnits(device?.telemetry?.imperial ?: false)
+fun InformationScreen(data: Diagnostics?, device: DeviceSnapshot?, error: String? = null, imperial: Boolean = false, onBattery: () -> Unit, onReload: () -> Unit, onClose: () -> Unit) {
+    val units = RideUnits(imperial)
     fun distance(value: Long) = String.format(Locale.getDefault(), "%.1f %s", units.odometer(value), units.distanceLabel)
     Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(16.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(stringResource(R.string.information), style = MaterialTheme.typography.titleLarge)
-            TextButton(onClick = onClose) { Text(stringResource(R.string.close)) }
-        }
+        ScreenHeader(stringResource(R.string.information), onClose)
         TextButton(enabled = device?.connection?.state == ConnectionState.READY, onClick = onReload) { Text(stringResource(R.string.reload)) }
-        TextButton(onClick = onBattery) { Text(stringResource(R.string.battery)) }
+        SettingsCard { NavigationRow(stringResource(R.string.battery), onClick = onBattery) }
+        Spacer(Modifier.height(12.dp))
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        LazyColumn {
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             item { InformationRow(R.string.firmware_build, device?.buildId) }
             item { InformationRow(R.string.firmware_commit, device?.commitId) }
             if (device?.modifiedBuild == true) item { Text(stringResource(R.string.firmware_modified)) }
@@ -59,5 +57,5 @@ fun InformationScreen(data: Diagnostics?, device: DeviceSnapshot?, error: String
 }
 @Composable
 private fun InformationRow(label: Int, value: String?) {
-    ListItem(headlineContent = { Text(stringResource(label)) }, supportingContent = { Text(value ?: "—") })
+    InformationTile(stringResource(label), value)
 }

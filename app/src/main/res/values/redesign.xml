@@ -1,0 +1,18 @@
+<resources>
+    <string name="ride_dashboard">Ride</string>
+    <string name="ride_controls">Ride controls</string>
+    <string name="ride_assistance">Assistance</string>
+    <string name="ride_speed">Speed</string>
+    <string name="settings_appearance">Display and appearance</string>
+    <string name="settings_ride">Ride and battery</string>
+    <string name="settings_connection">Connection and device</string>
+    <string name="settings_maintenance">Maintenance</string>
+    <string name="assist_decrease">Decrease assistance</string>
+    <string name="assist_increase">Increase assistance</string>
+    <string name="devices_saved">Your displays</string>
+    <string name="devices_nearby">Nearby displays</string>
+    <string name="devices_empty">Add your display to see live ride data.</string>
+    <string name="display_options">Display options</string>
+    <string name="nav_telemetry">Live data</string>
+    <string name="nav_settings">Settings</string>
+</resources>
