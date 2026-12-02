@@ -18,6 +18,7 @@ local.properties
 /docs/
 /doc/
 *.md
+!/AGENTS.md
 *.log
 *.apk
 *.aab
