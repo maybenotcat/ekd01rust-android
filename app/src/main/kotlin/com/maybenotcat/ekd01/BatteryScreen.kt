@@ -16,7 +16,9 @@ import java.util.Locale
 fun BatteryScreen(sample: BatterySample?, connected: Boolean, onClose: () -> Unit) {
     var now by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
     LaunchedEffect(Unit) { while (true) { delay(500); now = SystemClock.elapsedRealtime() } }
-    val fresh = connected && sample != null && now - sample.receivedMillis in 0..3000
+    // A sample can arrive between timer ticks; evaluate its age at render time.
+    val readingTime = maxOf(now, SystemClock.elapsedRealtime())
+    val fresh = connected && sample != null && readingTime - sample.receivedMillis in 0..3000
     val data = sample?.data
     Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(16.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {

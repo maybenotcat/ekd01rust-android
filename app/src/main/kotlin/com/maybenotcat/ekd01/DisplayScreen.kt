@@ -45,7 +45,10 @@ fun DisplayScreen(model: DisplayViewModel,
     val snapshot = state.snapshots[state.selected]
     var now by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
     LaunchedEffect(Unit) { while (true) { delay(500); now = SystemClock.elapsedRealtime() } }
-    val data = snapshot?.takeIf { it.fresh(now) }?.telemetry
+    // The timer triggers expiry without incoming packets. Read the clock again
+    // on recomposition so a new packet cannot be newer than the last timer tick.
+    val readingTime = maxOf(now, SystemClock.elapsedRealtime())
+    val data = snapshot?.takeIf { it.fresh(readingTime) }?.telemetry
     val ready = snapshot?.connection?.state == ConnectionState.READY
     val pager = rememberPagerState(initialPage = 1) { 2 }
     Scaffold { padding ->
