@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="set_clock">Часы дисплея</string>
+    <string name="reset_trip">Сбросить поездку</string>
+    <string name="reset_service">Сбросить счётчик обслуживания</string>
+    <string name="clear_errors">Очистить историю ошибок</string>
+    <string name="reset_display_settings">Сбросить настройки дисплея</string>
+    <string name="confirm_action">Подтвердить действие?</string>
+</resources>

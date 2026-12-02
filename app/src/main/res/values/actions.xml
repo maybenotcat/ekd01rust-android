@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="set_clock">Set display clock</string>
+    <string name="reset_trip">Reset trip</string>
+    <string name="reset_service">Reset service counter</string>
+    <string name="clear_errors">Clear error history</string>
+    <string name="reset_display_settings">Reset display settings</string>
+    <string name="confirm_action">Confirm this operation?</string>
+</resources>

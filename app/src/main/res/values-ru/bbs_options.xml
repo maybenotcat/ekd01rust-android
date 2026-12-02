@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string-array name="bbs_unit_options">
+        <item>Метрические</item>
+        <item>Имперские</item>
+    </string-array>
+    <string-array name="bbs_temperature_options">
+        <item>Выкл.</item>
+        <item>Контроллер</item>
+        <item>Двигатель</item>
+        <item>Оба</item>
+    </string-array>
+    <string-array name="bbs_lights_options">
+        <item>По умолчанию</item>
+        <item>Отключён</item>
+        <item>Всегда включён</item>
+        <item>Стоп-сигнал</item>
+    </string-array>
+    <string-array name="bbs_throttle_options">
+        <item>Отключён</item>
+        <item>Все уровни</item>
+        <item>Только обычный режим</item>
+    </string-array>
+    <string-array name="bbs_walk_options">
+        <item>Скорость</item>
+        <item>Температура</item>
+        <item>Запрошенный ток</item>
+        <item>Заряд</item>
+    </string-array>
+    <string-array name="bbs_mode_options">
+        <item>Выкл.</item>
+        <item>Обычный</item>
+        <item>Свет</item>
+        <item>PAS0 + свет</item>
+        <item>PAS1 + свет</item>
+        <item>PAS2 + свет</item>
+        <item>PAS3 + свет</item>
+        <item>PAS4 + свет</item>
+        <item>PAS5 + свет</item>
+        <item>PAS6 + свет</item>
+        <item>PAS7 + свет</item>
+        <item>PAS8 + свет</item>
+        <item>PAS9 + свет</item>
+        <item>Тормоз при запуске</item>
+    </string-array>
+    <string-array name="bbs_range_options">
+        <item>Неизвестно</item>
+        <item>Температура</item>
+        <item>Ток</item>
+        <item>Отключено</item>
+    </string-array>
+</resources>

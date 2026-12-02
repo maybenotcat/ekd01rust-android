@@ -1,0 +1,21 @@
+<resources>
+    <string name="firmware_update">Обновление прошивки</string>
+    <string name="ota_display_only">Только приложение дисплея. Загрузчик и прошивка двигателя сохраняются.</string>
+    <string name="ota_choose_file">Выбрать файл .ota</string>
+    <string name="ota_upload_resume">Передать / продолжить</string>
+    <string name="ota_activate">Установить и перезапустить</string>
+    <string name="ota_cancel">Отменить подготовленное обновление</string>
+    <string name="ota_activate_confirm">Перезапустить этот дисплей и установить проверенный образ?</string>
+    <string name="ota_cancel_confirm">Удалить подготовленное обновление этого профиля? Работающая прошивка останется прежней.</string>
+    <string name="ota_previous_image">Ранее подготовленный образ: %1$s</string>
+    <string name="ota_resume_hint">Выход с экрана не останавливает передачу. После перезапуска приложения выберите тот же файл для продолжения. Установка запускается отдельно.</string>
+    <string name="ota_empty">Выберите пакет прошивки</string>
+    <string name="ota_selected">Файл проверен</string>
+    <string name="ota_waiting">Ожидание этого дисплея</string>
+    <string name="ota_uploading">Передача</string>
+    <string name="ota_verifying">Проверка и подготовка запасного слота</string>
+    <string name="ota_ready">Проверено; можно установить</string>
+    <string name="ota_rebooting">Ожидание перезапуска и проверка сборки</string>
+    <string name="ota_complete">Дисплей запущен с выбранной сборкой</string>
+    <string name="ota_failed">Обновление остановлено</string>
+</resources>

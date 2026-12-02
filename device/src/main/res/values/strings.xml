@@ -1,0 +1,3 @@
+<resources>
+    <string name="scan_location_required">Enable Location to scan for Bluetooth displays on Android 10/11.</string>
+</resources>

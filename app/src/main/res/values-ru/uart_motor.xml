@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="uart_local_settings">Хранятся на дисплее. Этот протокол не подтверждает запись настроек в двигатель.</string>
+    <string name="uart_settings_saved">Сохранено на дисплее</string>
+    <string name="uart_settings_unsaved">Не сохранено на дисплее</string>
+    <string name="save_locally">Сохранить на дисплее</string>
+</resources>

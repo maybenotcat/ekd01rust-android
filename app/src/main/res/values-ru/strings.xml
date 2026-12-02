@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">EKD01</string>
+    <string name="connection_channel">Подключения дисплеев</string>
+    <string name="connection_notification">Поддержание соединений с дисплеями</string>
+</resources>

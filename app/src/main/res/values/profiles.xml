@@ -1,0 +1,8 @@
+<resources>
+    <string name="disconnect">Disconnect</string>
+    <string name="rename_profile">Rename</string>
+    <string name="forget_profile">Remove profile</string>
+    <string name="forget_profile_confirm">Remove %1$s from this app? Its connection and local transfer stop. The display’s pairing and staged image remain.</string>
+    <string name="pairing_recovery">If this phone was revoked on the display, forget the old pairing in Android Bluetooth settings, then open Pair device on the display and pair again.</string>
+    <string name="firmware_modified">Modified build</string>
+</resources>

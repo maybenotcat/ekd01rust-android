@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hold_walk">Удерживайте для ведения пешком</string>
+    <string name="no_display">Нет дисплея</string>
+    <string name="devices">Дисплеи</string>
+    <string name="connected">Подключено</string>
+    <string name="disconnected">Нет подключения</string>
+    <string name="connect">Подключить</string>
+    <string name="bluetooth_permission_required">Требуется разрешение Bluetooth</string>
+    <string name="battery">Заряд</string>
+    <string name="power">Мощность</string>
+    <string name="voltage">Напряжение</string>
+    <string name="trip">Поездка</string>
+    <string name="odometer">Пробег</string>
+    <string name="controller_error">Ошибка контроллера: %1$d</string>
+    <string name="lights">Свет</string>
+    <string name="power_off">Выключить</string>
+    <string name="extended_telemetry">Расширенная телеметрия</string>
+    <string name="current">Ток</string>
+    <string name="cadence">Каденс</string>
+    <string name="motor_temperature">Температура двигателя</string>
+    <string name="controller_temperature">Температура контроллера</string>
+    <string name="pairing_instruction">Откройте сопряжение на дисплее. Введите его код в диалоге Android.</string>
+    <string name="scan">Поиск</string>
+    <string name="power_off_confirm">Выключить этот дисплей?</string>
+</resources>

@@ -1,0 +1,21 @@
+<resources>
+    <string name="firmware_update">Firmware update</string>
+    <string name="ota_display_only">Display application only. The bootloader and motor firmware are preserved.</string>
+    <string name="ota_choose_file">Choose .ota file</string>
+    <string name="ota_upload_resume">Upload / resume</string>
+    <string name="ota_activate">Install and restart</string>
+    <string name="ota_cancel">Cancel staged update</string>
+    <string name="ota_activate_confirm">Restart this display and install the verified image?</string>
+    <string name="ota_cancel_confirm">Discard this profile’s staged update? The running firmware stays unchanged.</string>
+    <string name="ota_previous_image">Previously staged image: %1$s</string>
+    <string name="ota_resume_hint">Leaving this screen does not stop the transfer. After an app restart, select the same file to resume. Activation is a separate step.</string>
+    <string name="ota_empty">Choose a firmware package</string>
+    <string name="ota_selected">File validated</string>
+    <string name="ota_waiting">Waiting for this display</string>
+    <string name="ota_uploading">Uploading</string>
+    <string name="ota_verifying">Verifying and preparing the spare slot</string>
+    <string name="ota_ready">Verified; ready to install</string>
+    <string name="ota_rebooting">Waiting for restart and build verification</string>
+    <string name="ota_complete">Display restarted with the selected build</string>
+    <string name="ota_failed">Update stopped</string>
+</resources>

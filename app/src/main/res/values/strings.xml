@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">EKD01</string>
+    <string name="connection_channel">Display connections</string>
+    <string name="connection_notification">Keeping display connections active</string>
+</resources>

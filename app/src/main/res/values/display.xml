@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hold_walk">Hold for walk assistance</string>
+    <string name="no_display">No display</string>
+    <string name="devices">Displays</string>
+    <string name="connected">Connected</string>
+    <string name="disconnected">Disconnected</string>
+    <string name="connect">Connect</string>
+    <string name="bluetooth_permission_required">Bluetooth permission is required</string>
+    <string name="battery">Battery</string>
+    <string name="power">Power</string>
+    <string name="voltage">Voltage</string>
+    <string name="trip">Trip</string>
+    <string name="odometer">Odometer</string>
+    <string name="controller_error">Controller error: %1$d</string>
+    <string name="lights">Lights</string>
+    <string name="power_off">Power off</string>
+    <string name="extended_telemetry">Extended telemetry</string>
+    <string name="current">Current</string>
+    <string name="cadence">Cadence</string>
+    <string name="motor_temperature">Motor temperature</string>
+    <string name="controller_temperature">Controller temperature</string>
+    <string name="pairing_instruction">Open Pair device on the display. Enter its code in the Android pairing dialog.</string>
+    <string name="scan">Scan</string>
+    <string name="power_off_confirm">Turn off this display?</string>
+</resources>

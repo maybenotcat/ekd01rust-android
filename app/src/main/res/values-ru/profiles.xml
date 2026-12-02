@@ -1,0 +1,8 @@
+<resources>
+    <string name="disconnect">Отключить</string>
+    <string name="rename_profile">Переименовать</string>
+    <string name="forget_profile">Удалить профиль</string>
+    <string name="forget_profile_confirm">Удалить %1$s из приложения? Соединение и локальная передача остановятся. Сопряжение и подготовленный образ на дисплее сохранятся.</string>
+    <string name="pairing_recovery">Если телефон удалён из списка клиентов дисплея, удалите старое сопряжение в настройках Bluetooth Android, затем откройте «Сопряжение» на дисплее и подключитесь снова.</string>
+    <string name="firmware_modified">Изменённая сборка</string>
+</resources>

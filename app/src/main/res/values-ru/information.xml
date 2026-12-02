@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="information">Информация</string>
+    <string name="firmware_build">Сборка прошивки</string>
+    <string name="hardware">Аппаратная версия</string>
+    <string name="flash_jedec">JEDEC флеш-памяти</string>
+    <string name="motor_rx">Приём от двигателя</string>
+    <string name="motor_tx">Передача двигателю</string>
+    <string name="mcu_rx">Приём от MCU</string>
+    <string name="adc_voltage">Напряжение АЦП</string>
+    <string name="uart_errors">Ошибки UART</string>
+    <string name="malformed_frames">Повреждённые пакеты</string>
+    <string name="last_can_id">Последний CAN ID</string>
+    <string name="service_distance">Пробег после обслуживания</string>
+    <string name="error_history">История ошибок</string>
+</resources>

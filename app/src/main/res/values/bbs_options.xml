@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string-array name="bbs_unit_options">
+        <item>Metric</item>
+        <item>Imperial</item>
+    </string-array>
+    <string-array name="bbs_temperature_options">
+        <item>Off</item>
+        <item>Controller</item>
+        <item>Motor</item>
+        <item>Both</item>
+    </string-array>
+    <string-array name="bbs_lights_options">
+        <item>Default</item>
+        <item>Disabled</item>
+        <item>Always on</item>
+        <item>Brake light</item>
+    </string-array>
+    <string-array name="bbs_throttle_options">
+        <item>Disabled</item>
+        <item>All levels</item>
+        <item>Standard only</item>
+    </string-array>
+    <string-array name="bbs_walk_options">
+        <item>Speed</item>
+        <item>Temperature</item>
+        <item>Requested current</item>
+        <item>Charge</item>
+    </string-array>
+    <string-array name="bbs_mode_options">
+        <item>Off</item>
+        <item>Standard</item>
+        <item>Lights</item>
+        <item>PAS0 + Lights</item>
+        <item>PAS1 + Lights</item>
+        <item>PAS2 + Lights</item>
+        <item>PAS3 + Lights</item>
+        <item>PAS4 + Lights</item>
+        <item>PAS5 + Lights</item>
+        <item>PAS6 + Lights</item>
+        <item>PAS7 + Lights</item>
+        <item>PAS8 + Lights</item>
+        <item>PAS9 + Lights</item>
+        <item>Brake at startup</item>
+    </string-array>
+    <string-array name="bbs_range_options">
+        <item>Unknown</item>
+        <item>Temperature</item>
+        <item>Current</item>
+        <item>Disabled</item>
+    </string-array>
+</resources>

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="display_settings">Настройки дисплея</string>
+    <string name="close">Закрыть</string>
+    <string name="reload">Обновить</string>
+    <string name="settings_not_loaded">Настройки не прочитаны</string>
+    <string name="change">Изменить</string>
+    <string name="setting_theme">Главный экран</string>
+    <string name="setting_brightness">Яркость</string>
+    <string name="setting_imperial">Имперские единицы</string>
+    <string name="setting_levels">Уровни ассиста</string>
+    <string name="setting_auto_off">Автовыключение, минуты</string>
+    <string name="setting_bluetooth">Bluetooth</string>
+    <string name="setting_language">Язык дисплея</string>
+    <string name="setting_flip">Поворот дисплея</string>
+    <string name="setting_battery_source">Расчёт заряда</string>
+    <string name="setting_motor_protocol">Протокол двигателя (после перезапуска)</string>
+    <string name="setting_power_mode">Режим мощности</string>
+    <string name="setting_service_interval">Интервал обслуживания</string>
+    <string name="setting_range_mode">Поле запаса хода BBS-FW</string>
+</resources>

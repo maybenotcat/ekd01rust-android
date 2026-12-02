@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="uart_local_settings">Stored on the display. This motor protocol does not acknowledge configuration writes.</string>
+    <string name="uart_settings_saved">Saved on the display</string>
+    <string name="uart_settings_unsaved">Not saved on the display</string>
+    <string name="save_locally">Save on display</string>
+</resources>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="remembered_clients">Paired clients</string>
+    <string name="clients_policy">Up to 10 clients. The oldest pairing is replaced when the list is full.</string>
+    <string name="revoke_client">Revoke</string>
+    <string name="revoke_client_warning">Revoke this client? If this is your phone, it will disconnect. Remove the old pairing in Android Bluetooth settings before pairing again.</string>
+</resources>

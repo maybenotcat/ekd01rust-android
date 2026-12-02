@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="information">Information</string>
+    <string name="firmware_build">Firmware build</string>
+    <string name="hardware">Hardware</string>
+    <string name="flash_jedec">Flash JEDEC</string>
+    <string name="motor_rx">Motor RX</string>
+    <string name="motor_tx">Motor TX</string>
+    <string name="mcu_rx">MCU RX</string>
+    <string name="adc_voltage">ADC voltage</string>
+    <string name="uart_errors">UART errors</string>
+    <string name="malformed_frames">Malformed frames</string>
+    <string name="last_can_id">Last CAN identifier</string>
+    <string name="service_distance">Distance since service</string>
+    <string name="error_history">Error history</string>
+</resources>

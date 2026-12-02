@@ -1,0 +1,3 @@
+<resources>
+    <string name="scan_location_required">Для поиска Bluetooth-дисплеев на Android 10/11 включите геолокацию.</string>
+</resources>

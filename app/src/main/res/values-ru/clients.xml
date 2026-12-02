@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="remembered_clients">Сопряжённые клиенты</string>
+    <string name="clients_policy">До 10 клиентов. При заполнении вытесняется самое старое сопряжение.</string>
+    <string name="revoke_client">Отозвать</string>
+    <string name="revoke_client_warning">Отозвать доступ клиента? Если это ваш телефон, он отключится. Перед новым сопряжением удалите старое в настройках Bluetooth Android.</string>
+</resources>

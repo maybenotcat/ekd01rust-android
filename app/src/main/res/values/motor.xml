@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="motor_settings">Motor settings</string>
+    <string name="motor_basic">Basic</string>
+    <string name="motor_assist">Assist</string>
+    <string name="motor_start">Start</string>
+    <string name="motor_speed_limit">Speed limit</string>
+    <string name="motor_wheel">Wheel diameter</string>
+    <string name="motor_circumference">Wheel circumference</string>
+    <string name="motor_level">Level %1$d</string>
+    <string name="motor_start_response">Start response</string>
+    <string name="motor_current_limit">Current limit</string>
+    <string name="motor_speed_percent">Speed limit</string>
+</resources>

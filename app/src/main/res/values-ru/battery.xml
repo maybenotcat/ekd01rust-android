@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="battery_not_loaded">Данные батареи ещё не получены</string>
+    <string name="battery_temperature">Температура батареи</string>
+    <string name="remaining_capacity">Остаточная ёмкость</string>
+    <string name="full_capacity">Полная ёмкость</string>
+    <string name="absolute_charge">Абсолютный заряд</string>
+    <string name="battery_cycles">Циклы</string>
+    <string name="cell_count">Количество ячеек</string>
+    <string name="cell_number">Ячейка %1$d</string>
+    <string name="battery_software">Прошивка батареи</string>
+</resources>

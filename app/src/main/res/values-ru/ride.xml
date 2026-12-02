@@ -1,0 +1,15 @@
+<resources>
+    <string name="clock">Часы</string>
+    <string name="flash_writable">Запись во флеш-память</string>
+    <string name="value_yes">Да</string>
+    <string name="value_no">Нет</string>
+    <string name="service_interval_distance">Интервал обслуживания</string>
+    <string name="error_origin">Источник %1$d · команда %2$02X · подкоманда %3$02X</string>
+    <string name="range">Запас хода</string>
+    <string name="service_due">Пора на обслуживание</string>
+    <string name="theme_standard">Стандартная</string>
+    <string name="theme_classic">Классическая</string>
+    <string name="mode_standard">Стандартный</string>
+    <string name="mode_sport">Спорт</string>
+    <string name="power_mode_number">Режим %1$d</string>
+</resources>

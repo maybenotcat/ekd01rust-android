@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="display_settings">Display settings</string>
+    <string name="close">Close</string>
+    <string name="reload">Reload</string>
+    <string name="settings_not_loaded">Settings have not been read</string>
+    <string name="change">Change</string>
+    <string name="setting_theme">Main screen</string>
+    <string name="setting_brightness">Brightness</string>
+    <string name="setting_imperial">Imperial units</string>
+    <string name="setting_levels">Assist levels</string>
+    <string name="setting_auto_off">Automatic shutdown, minutes</string>
+    <string name="setting_bluetooth">Bluetooth</string>
+    <string name="setting_language">Display language</string>
+    <string name="setting_flip">Rotate display</string>
+    <string name="setting_battery_source">Battery calculation</string>
+    <string name="setting_motor_protocol">Motor protocol (after restart)</string>
+    <string name="setting_power_mode">Power mode</string>
+    <string name="setting_service_interval">Service interval</string>
+    <string name="setting_range_mode">BBS-FW range field</string>
+</resources>

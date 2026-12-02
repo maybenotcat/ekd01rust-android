@@ -1,0 +1,234 @@
+package com.maybenotcat.ekd01.device
+
+import android.annotation.SuppressLint
+import android.bluetooth.BluetoothDevice
+import android.bluetooth.BluetoothGatt
+import android.bluetooth.BluetoothGattCallback
+import android.bluetooth.BluetoothGattCharacteristic
+import android.bluetooth.BluetoothGattDescriptor
+import android.bluetooth.BluetoothProfile
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.Build
+import androidx.core.content.ContextCompat
+import com.maybenotcat.ekd01.protocol.Frame
+import com.maybenotcat.ekd01.protocol.Reassembler
+import com.maybenotcat.ekd01.protocol.WireProtocol
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeout
+import java.util.UUID
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+
+/** One object owns one BluetoothGatt, one operation queue and one reassembler. */
+@SuppressLint("MissingPermission")
+class AndroidGattTransport(
+    context: Context,
+    private val device: BluetoothDevice,
+    private val scope: CoroutineScope,
+    private val onFrame: suspend (Frame) -> Unit,
+    private val onStatus: (ConnectionStatus) -> Unit,
+) : DisplayTransport {
+    private val context = context.applicationContext
+    private val operations = Mutex()
+    private val sends = Mutex()
+    private val connected = MutableStateFlow(false)
+    private val incoming = Channel<ByteArray>(32)
+    private val assembler = Reassembler()
+    private var request: BluetoothGattCharacteristic? = null
+    private var streamId = 0
+    @Volatile private var mtuPayload = 20
+    @Volatile private var gatt: BluetoothGatt? = null
+    @Volatile private var closed = false
+    @Volatile private var completion: Completion? = null
+    private val receiver: Job = scope.launch {
+        try {
+            for (bytes in incoming) assembler.push(bytes)?.let { onFrame(WireProtocol.decode(it)) }
+        } catch (error: Exception) {
+            if (!closed) {
+                onStatus(ConnectionStatus(ConnectionState.FAILED, error.message))
+                close()
+            }
+        } finally { assembler.reset() }
+    }
+
+    private enum class Operation { MTU, DISCOVER, DESCRIPTOR, WRITE }
+    private data class Completion(val kind: Operation, val uuid: UUID?, val result: CompletableDeferred<Unit>)
+
+    private val callback = object : BluetoothGattCallback() {
+        override fun onConnectionStateChange(client: BluetoothGatt, status: Int, newState: Int) {
+            if (closed || (gatt != null && gatt !== client)) return
+            if (status == BluetoothGatt.GATT_SUCCESS && newState == BluetoothProfile.STATE_CONNECTED) {
+                gatt = client
+                connected.value = true
+            } else if (newState == BluetoothProfile.STATE_DISCONNECTED || status != BluetoothGatt.GATT_SUCCESS) {
+                connected.value = false
+                completion?.result?.completeExceptionally(IllegalStateException("GATT disconnected ($status)"))
+                onStatus(ConnectionStatus(ConnectionState.DISCONNECTED, "GATT $status"))
+                close()
+            }
+        }
+        override fun onServicesDiscovered(client: BluetoothGatt, status: Int) = complete(client, Operation.DISCOVER, null, status)
+        override fun onMtuChanged(client: BluetoothGatt, mtu: Int, status: Int) {
+            if (closed || client !== gatt || completion?.kind != Operation.MTU) return
+            mtuPayload = if (status == BluetoothGatt.GATT_SUCCESS) (mtu - 3).coerceIn(20, 244) else 20
+            // A rejected exchange keeps mandatory MTU 23; it is not a pairing downgrade.
+            complete(client, Operation.MTU, null, BluetoothGatt.GATT_SUCCESS)
+        }
+        override fun onDescriptorWrite(client: BluetoothGatt, descriptor: BluetoothGattDescriptor, status: Int) =
+            complete(client, Operation.DESCRIPTOR, descriptor.uuid, status)
+        override fun onCharacteristicWrite(client: BluetoothGatt, characteristic: BluetoothGattCharacteristic, status: Int) =
+            complete(client, Operation.WRITE, characteristic.uuid, status)
+        override fun onCharacteristicChanged(client: BluetoothGatt, characteristic: BluetoothGattCharacteristic, value: ByteArray) {
+            notification(client, characteristic, value)
+        }
+        @Deprecated("Required for Android 10–12")
+        override fun onCharacteristicChanged(client: BluetoothGatt, characteristic: BluetoothGattCharacteristic) {
+            @Suppress("DEPRECATION") val bytes = characteristic.value?.copyOf() ?: return
+            notification(client, characteristic, bytes)
+        }
+    }
+
+    suspend fun connect() {
+        check(gatt == null && !closed)
+        onStatus(ConnectionStatus(ConnectionState.CONNECTING))
+        try {
+            gatt = requireNotNull(device.connectGatt(context, false, callback, BluetoothDevice.TRANSPORT_LE))
+            withTimeout(20_000) { connected.first { it } }
+            if (device.bondState != BluetoothDevice.BOND_BONDED) {
+                onStatus(ConnectionStatus(ConnectionState.PAIRING))
+                withTimeout(90_000) { pair() }
+            }
+            check(!closed && connected.value)
+            execute(Operation.MTU, null) {
+                if (!requireGatt().requestMtu(247)) completion?.result?.complete(Unit)
+                true
+            }
+            onStatus(ConnectionStatus(ConnectionState.DISCOVERING))
+            execute(Operation.DISCOVER, null) { requireGatt().discoverServices() }
+            val service = requireNotNull(requireGatt().getService(WireProtocol.SERVICE)) { "Application protocol v2 is unavailable" }
+            request = requireNotNull(service.getCharacteristic(WireProtocol.REQUEST))
+            val response = requireNotNull(service.getCharacteristic(WireProtocol.RESPONSE))
+            check(requireGatt().setCharacteristicNotification(response, true))
+            val cccd = requireNotNull(response.getDescriptor(CCCD))
+            execute(Operation.DESCRIPTOR, CCCD) {
+                if (Build.VERSION.SDK_INT >= 33) {
+                    requireGatt().writeDescriptor(cccd, BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE) == 0
+                } else {
+                    @Suppress("DEPRECATION")
+                    cccd.value = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
+                    @Suppress("DEPRECATION")
+                    requireGatt().writeDescriptor(cccd)
+                }
+            }
+            onStatus(ConnectionStatus(ConnectionState.READY))
+        } catch (error: Exception) {
+            close()
+            onStatus(ConnectionStatus(ConnectionState.FAILED, error.message))
+            throw error
+        }
+    }
+
+    private suspend fun pair() {
+        var bondReceiver: BroadcastReceiver? = null
+        try {
+            suspendCancellableCoroutine<Unit> { continuation ->
+                val receiver = object : BroadcastReceiver() {
+                    override fun onReceive(context: Context, intent: Intent) {
+                        @Suppress("DEPRECATION")
+                        val changed = intent.getParcelableExtra<BluetoothDevice>(BluetoothDevice.EXTRA_DEVICE)
+                        if (changed?.address != device.address || !continuation.isActive) return
+                        when (intent.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, BluetoothDevice.BOND_NONE)) {
+                            BluetoothDevice.BOND_BONDED -> continuation.resume(Unit)
+                            BluetoothDevice.BOND_NONE -> continuation.resumeWithException(
+                                IllegalStateException("Pairing rejected or keys revoked")
+                            )
+                        }
+                    }
+                }
+                bondReceiver = receiver
+                ContextCompat.registerReceiver(
+                    context, receiver, IntentFilter(BluetoothDevice.ACTION_BOND_STATE_CHANGED),
+                    ContextCompat.RECEIVER_EXPORTED,
+                )
+                if (device.bondState == BluetoothDevice.BOND_BONDED) continuation.resume(Unit)
+                else if (device.bondState != BluetoothDevice.BOND_BONDING && !device.createBond()) {
+                    continuation.resumeWithException(IllegalStateException("Cannot start pairing"))
+                }
+            }
+        } finally {
+            bondReceiver?.let { runCatching { context.unregisterReceiver(it) } }
+        }
+    }
+
+    override suspend fun send(frame: Frame) = sends.withLock {
+        check(!closed)
+        val characteristic = requireNotNull(request)
+        streamId = (streamId + 1) and 0xffff
+        // Negotiated ATT size is independent of controller DLE. MTU 23 remains valid.
+        for (packet in WireProtocol.fragment(WireProtocol.encode(frame), streamId, mtuPayload)) {
+            execute(Operation.WRITE, characteristic.uuid) {
+                if (Build.VERSION.SDK_INT >= 33) {
+                    requireGatt().writeCharacteristic(characteristic, packet, BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT) == 0
+                } else {
+                    @Suppress("DEPRECATION")
+                    characteristic.value = packet
+                    characteristic.writeType = BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
+                    @Suppress("DEPRECATION")
+                    requireGatt().writeCharacteristic(characteristic)
+                }
+            }
+        }
+    }
+
+    private suspend fun execute(kind: Operation, uuid: UUID?, start: () -> Boolean) = operations.withLock {
+        check(!closed)
+        val pending = Completion(kind, uuid, CompletableDeferred())
+        completion = pending
+        try {
+            check(start()) { "GATT operation was not accepted" }
+            withTimeout(10_000) { pending.result.await() }
+        } catch (error: Exception) {
+            // A late callback must never satisfy a subsequent operation.
+            close()
+            throw error
+        } finally { if (completion === pending) completion = null }
+    }
+
+    private fun complete(client: BluetoothGatt, kind: Operation, uuid: UUID?, status: Int) {
+        if (closed || client !== gatt) return
+        val pending = completion ?: return
+        if (pending.kind != kind || pending.uuid != uuid) return
+        if (status == BluetoothGatt.GATT_SUCCESS) pending.result.complete(Unit)
+        else pending.result.completeExceptionally(IllegalStateException("GATT operation failed ($status)"))
+    }
+    private fun notification(client: BluetoothGatt, characteristic: BluetoothGattCharacteristic, bytes: ByteArray) {
+        if (closed || client !== gatt || characteristic.uuid != WireProtocol.RESPONSE) return
+        if (!incoming.trySend(bytes.copyOf()).isSuccess) {
+            onStatus(ConnectionStatus(ConnectionState.FAILED, "Notification queue overflow"))
+            close()
+        }
+    }
+    private fun requireGatt(): BluetoothGatt = checkNotNull(gatt).also { check(!closed) }
+    override fun close() {
+        if (closed) return
+        closed = true
+        completion?.result?.cancel()
+        incoming.close()
+        receiver.cancel()
+        gatt?.let { it.disconnect(); it.close() }
+        gatt = null
+    }
+    private companion object { val CCCD: UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb") }
+}

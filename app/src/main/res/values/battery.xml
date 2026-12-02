@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="battery_not_loaded">Battery data has not been read</string>
+    <string name="battery_temperature">Battery temperature</string>
+    <string name="remaining_capacity">Remaining capacity</string>
+    <string name="full_capacity">Full capacity</string>
+    <string name="absolute_charge">Absolute charge</string>
+    <string name="battery_cycles">Cycles</string>
+    <string name="cell_count">Cell count</string>
+    <string name="cell_number">Cell %1$d</string>
+    <string name="battery_software">Battery software</string>
+</resources>

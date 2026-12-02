@@ -1,0 +1,15 @@
+<resources>
+    <string name="clock">Clock</string>
+    <string name="flash_writable">Flash writable</string>
+    <string name="value_yes">Yes</string>
+    <string name="value_no">No</string>
+    <string name="service_interval_distance">Service interval</string>
+    <string name="error_origin">Source %1$d · command %2$02X · subcommand %3$02X</string>
+    <string name="range">Range</string>
+    <string name="service_due">Service due</string>
+    <string name="theme_standard">Standard</string>
+    <string name="theme_classic">Classic</string>
+    <string name="mode_standard">Standard</string>
+    <string name="mode_sport">Sport</string>
+    <string name="power_mode_number">Mode %1$d</string>
+</resources>
