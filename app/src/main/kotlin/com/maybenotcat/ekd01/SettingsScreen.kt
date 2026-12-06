@@ -29,7 +29,7 @@ fun SettingsScreen(settings: DisplaySettings?, hardware: String?, activeProtocol
     var confirmation by remember { mutableStateOf<DisplayAction?>(null) }
     val context = LocalContext.current
     val rangeNames = stringArrayResource(R.array.bbs_range_options)
-    val themeOptions = listOf(SettingOption(0, stringResource(R.string.theme_standard)), SettingOption(1, stringResource(R.string.theme_classic)))
+    val themeOptions = listOf(SettingOption(0, stringResource(R.string.theme_standard)), SettingOption(1, stringResource(R.string.theme_classic)), SettingOption(2, "DZ50"))
     val bbsModes = listOf(SettingOption(0, stringResource(R.string.mode_standard)), SettingOption(1, stringResource(R.string.mode_sport)))
     val canModes = (0..3).map { SettingOption(it, stringResource(R.string.power_mode_number, it + 1)) }
     fun options(field: DisplaySetting): List<SettingOption> = when (field) {
