@@ -27,13 +27,13 @@ fun UartMotorScreen(editor: UartMotorEditor, connected: Boolean, onClose: () -> 
             ListItem(headlineContent = { Text(stringResource(R.string.motor_speed_limit)) },
                 supportingContent = { Text("${values.speedLimit} km/h") }, trailingContent = {
                     TextButton(enabled = editable, onClick = {
-                        editing = NumberEdit(R.string.motor_speed_limit, values.speedLimit, 1, 10..60) { editor.write(it, values.wheelX10) }
+                        editing = NumberEdit(R.string.motor_speed_limit, values.speedLimit, 1, editor.protocol.speedLimits) { editor.write(it, values.wheelX10) }
                     }) { Text(stringResource(R.string.change)) }
                 })
             ListItem(headlineContent = { Text(stringResource(R.string.motor_wheel)) },
                 supportingContent = { Text("${values.wheelX10 / 10.0} in") }, trailingContent = {
                     TextButton(enabled = editable, onClick = {
-                        editing = NumberEdit(R.string.motor_wheel, values.wheelX10, 10, 50..350) { editor.write(values.speedLimit, it) }
+                        editing = NumberEdit(R.string.motor_wheel, values.wheelX10, 10, editor.protocol.wheelSizesX10) { editor.write(values.speedLimit, it) }
                     }) { Text(stringResource(R.string.change)) }
                 })
             Text(stringResource(if (values.persisted) R.string.uart_settings_saved else R.string.uart_settings_unsaved))

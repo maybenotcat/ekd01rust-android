@@ -3,13 +3,20 @@ package com.maybenotcat.ekd01.protocol
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
-enum class OriginalUartProtocol(val id: Int) { TONGSHENG(1), BAFANG(2) }
+enum class OriginalUartProtocol(val id: Int, val speedLimits: IntRange, val wheelSizesX10: IntRange) {
+    TONGSHENG(1, 11..99, 60..340),
+    BAFANG(2, 10..60, 50..350);
+
+    fun accepts(speedLimit: Int, wheelX10: Int): Boolean =
+        speedLimit in speedLimits && wheelX10 in wheelSizesX10 &&
+            (this != TONGSHENG || wheelX10 % 10 == 0)
+}
 data class UartMotorSettings(
     val protocol: OriginalUartProtocol, val revision: Long, val ready: Boolean,
     val persisted: Boolean, val levels: Int, val speedLimit: Int, val wheelX10: Int, val circumferenceMm: Int,
 ) {
     fun write(speedLimit: Int, wheelX10: Int): ByteArray {
-        require(ready && speedLimit in 10..60 && wheelX10 in 50..350)
+        require(ready && protocol.accepts(speedLimit, wheelX10))
         return ByteBuffer.allocate(10).order(ByteOrder.LITTLE_ENDIAN).put(protocol.id.toByte()).put(0.toByte())
             .putInt(revision.toInt()).putShort((speedLimit * 100).toShort()).putShort(wheelX10.toShort()).array()
     }
@@ -24,7 +31,7 @@ data class UartMotorSettings(
             val b = ByteBuffer.wrap(payload).order(ByteOrder.LITTLE_ENDIAN)
             val limit = b.getShort(10).toInt() and 65535
             val wheel = b.getShort(12).toInt() and 65535
-            require(limit in 1000..6000 && limit % 100 == 0 && wheel in 50..350)
+            require(limit % 100 == 0 && protocol.accepts(limit / 100, wheel))
             return UartMotorSettings(protocol, b.getInt(4).toLong() and 0xffff_ffffL, state == 11, flags and 2 != 0,
                 levels, limit / 100, wheel, b.getShort(14).toInt() and 65535)
         }
