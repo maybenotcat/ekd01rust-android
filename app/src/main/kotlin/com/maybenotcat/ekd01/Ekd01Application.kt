@@ -19,6 +19,9 @@ class Ekd01Application : Application() {
             override fun ready() = devices.snapshots.value[id]?.connection?.state == ConnectionState.READY
             override fun buildId() = devices.snapshots.value[id]?.buildId
             override suspend fun request(opcode: Int, payload: ByteArray) = devices.request(id, opcode, payload)
+            override fun bulk(active: Boolean) = devices.bulk(id, active)
+            override suspend fun stream(token: Long, offset: Int, bytes: ByteArray, packets: Int) =
+                devices.stream(id, token, offset, bytes, packets)
         }, applicationScope)
     }
 }

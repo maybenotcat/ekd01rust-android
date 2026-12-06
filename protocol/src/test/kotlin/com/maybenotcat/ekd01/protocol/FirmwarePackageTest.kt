@@ -9,6 +9,25 @@ import org.junit.Assume.assumeNotNull
 import java.io.File
 
 class FirmwarePackageTest {
+    @Test fun gzipRoundtripPreservesRawImageAndRejectsDamage() {
+        val original = FirmwarePackage.parse(fixture(), FirmwarePackage.Hardware.UART)
+        val gzip = original.gzip()
+        assertTrue(gzip.compressed)
+        assertEquals(96, gzip.manifest().size)
+        assertEquals(original.size, gzip.imageSize)
+        var payload = byteArrayOf()
+        while (payload.size < gzip.size) payload += gzip.streamChunk(payload.size, 1888)
+        val packed = gzip.manifest() + payload
+        val parsed = FirmwarePackage.parse(packed, FirmwarePackage.Hardware.UART)
+        assertArrayEquals(original.manifest(), parsed.uncompressed().manifest())
+        assertArrayEquals(original.chunk(0), parsed.uncompressed().chunk(0))
+        for (at in listOf(56, 57, 64, packed.lastIndex, packed.size - 8)) {
+            val damaged = packed.copyOf()
+            damaged[at] = (damaged[at].toInt() xor 1).toByte()
+            if (at >= 96) MessageDigest.getInstance("SHA-256").digest(damaged.copyOfRange(96, damaged.size)).copyInto(damaged, 64)
+            assertThrows(Exception::class.java) { FirmwarePackage.parse(damaged, FirmwarePackage.Hardware.UART) }
+        }
+    }
     @Test fun acceptsActualRustPackerOutputWhenSupplied() {
         val first = System.getenv("EKD01_OTA_TEST_FILE")
         assumeNotNull(first)
@@ -20,8 +39,9 @@ class FirmwarePackageTest {
                 else -> error("Unknown hardware in integration fixture")
             }
             val image = FirmwarePackage.parse(bytes, hardware)
-            assertEquals(bytes.size - 64, image.size)
-            assertArrayEquals(bytes.copyOfRange(0, 64), image.manifest())
+            val headerSize = if (bytes[4] == 2.toByte()) 96 else 64
+            assertEquals(bytes.size - headerSize, image.size)
+            assertArrayEquals(bytes.copyOfRange(0, headerSize), image.manifest())
         }
     }
 

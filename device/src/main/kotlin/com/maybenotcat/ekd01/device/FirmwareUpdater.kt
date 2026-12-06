@@ -5,19 +5,23 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-enum class FirmwareStage { EMPTY, SELECTED, WAITING, UPLOADING, VERIFYING, READY, REBOOTING, COMPLETE, FAILED }
+enum class FirmwareStage { EMPTY, SELECTED, WAITING, UPLOADING, EXPANDING, VERIFYING, READY, REBOOTING, COMPLETE, FAILED }
 data class FirmwareState(val stage: FirmwareStage = FirmwareStage.EMPTY,
     val buildId: String? = null, val bytes: Int = 0, val progress: UpdateProgress? = null,
-    val busy: Boolean = false, val error: String? = null)
+    val busy: Boolean = false, val error: String? = null,
+    val bytesPerSecond: Long = 0, val remainingSeconds: Long? = null)
 
 /** Bound to one profile by its caller. It never follows UI selection. */
 interface UpdateConnection {
     fun ready(): Boolean
     fun buildId(): String?
     suspend fun request(opcode: Int, payload: ByteArray): ByteArray
+    fun bulk(active: Boolean) {}
+    suspend fun stream(token: Long, offset: Int, bytes: ByteArray, packets: Int): Int = error("OTA streaming unavailable")
 }
 
-class FirmwareUpdater(private val connection: UpdateConnection, private val scope: CoroutineScope) {
+class FirmwareUpdater(private val connection: UpdateConnection, private val scope: CoroutineScope,
+    private val compressionDispatcher: CoroutineDispatcher = Dispatchers.Default) {
     private val mutableState = MutableStateFlow(FirmwareState())
     val state = mutableState.asStateFlow()
     private var file: FirmwarePackage? = null
@@ -46,23 +50,36 @@ class FirmwareUpdater(private val connection: UpdateConnection, private val scop
             var firstAttempt = true
             while (true) {
                 waitReady()
-                try { transfer(candidate, firstAttempt); break }
+                try {
+                    connection.bulk(true)
+                    transfer(candidate, firstAttempt)
+                    break
+                }
                 catch (error: Exception) {
-                    if (error is CancellationException || error is RemoteOperationException) throw error
+                    currentCoroutineContext().ensureActive()
+                    if (error is RemoteOperationException) throw error
                     delay(300) // Let a closed GATT propagate to the repository.
                     if (connection.ready()) throw error
                     firstAttempt = false
                     // BEGIN is explicitly idempotent for this owner and full manifest.
                     mutableState.value = state.value.copy(stage = FirmwareStage.WAITING)
                 }
+                finally { connection.bulk(false) }
             }
         }
     }
     private suspend fun waitReady() = withTimeout(120_000) {
         while (!connection.ready()) delay(250)
     }
-    private suspend fun transfer(candidate: FirmwarePackage, allowNew: Boolean) {
-        val capabilities = UpdateCapabilities.decode(connection.request(Opcode.UPDATE_CAPABILITIES, byteArrayOf(0)))
+    private suspend fun transfer(selected: FirmwarePackage, allowNew: Boolean) {
+        val encoded = try { connection.request(Opcode.UPDATE_CAPABILITIES, byteArrayOf(0, 2)) }
+        catch (error: RemoteOperationException) {
+            if (error.status != ResponseStatus.UNSUPPORTED) throw error
+            connection.request(Opcode.UPDATE_CAPABILITIES, byteArrayOf(0))
+        }
+        val capabilities = UpdateCapabilities.decode(encoded)
+        val candidate = withContext(compressionDispatcher) { if (capabilities.gzipStream) selected.gzip() else selected.uncompressed() }
+        mutableState.value = state.value.copy(bytes = candidate.size, bytesPerSecond = 0, remainingSeconds = null)
         check(capabilities.available && capabilities.hardware == candidate.hardware) { "Display cannot accept this update" }
         val previous = UpdateProgress.decode(connection.request(Opcode.UPDATE_STATUS, byteArrayOf(0)))
         check(allowNew || previous.phase != UpdatePhase.IDLE) { "Staged update was cancelled or replaced; start it again explicitly" }
@@ -73,13 +90,36 @@ class FirmwareUpdater(private val connection: UpdateConnection, private val scop
         }
         var progress = progress(Opcode.UPDATE_BEGIN, candidate.manifest(), candidate)
         check(progress.phase != UpdatePhase.FAILED && progress.phase != UpdatePhase.ACTIVATED) { "Cancel the previous update before restarting" }
+        var noProgress = 0
+        var sampleTime = System.nanoTime()
+        var sampleBytes = progress.received
         while (progress.phase == UpdatePhase.RECEIVING && progress.received < candidate.size) {
             mutableState.value = state.value.copy(stage = FirmwareStage.UPLOADING)
             val offset = progress.received
-            val payload = UpdateProgress.chunk(candidate, offset, capabilities.chunkBytes)
-            val next = progress(Opcode.UPDATE_CHUNK, payload, candidate)
-            check(next.received == offset + payload.size - 37) { "Unexpected transfer offset" }
+            val next = if (capabilities.gzipStream) {
+                check(progress.token != 0L && progress.windowPackets in 1..capabilities.windowPackets)
+                val data = candidate.streamChunk(offset, 236 * progress.windowPackets)
+                val sent = connection.stream(progress.token, offset, data, progress.windowPackets)
+                check(sent in 1..data.size)
+                val ack = progress(Opcode.UPDATE_STATUS, byteArrayOf(0), candidate)
+                check(ack.received in offset..offset + sent) { "Invalid stream acknowledgement" }
+                ack
+            } else {
+                val payload = UpdateProgress.chunk(candidate, offset, capabilities.chunkBytes)
+                progress(Opcode.UPDATE_CHUNK, payload, candidate).also {
+                    check(it.received == offset + payload.size - 37) { "Unexpected transfer offset" }
+                }
+            }
+            noProgress = if (next.received == offset) noProgress + 1 else 0
+            check(noProgress <= 3) { "OTA stream made no progress" }
             progress = next
+            val now = System.nanoTime()
+            if (now - sampleTime >= 500_000_000L && next.received > sampleBytes) {
+                val rate = (next.received - sampleBytes) * 1_000_000_000L / (now - sampleTime)
+                mutableState.value = state.value.copy(bytesPerSecond = rate,
+                    remainingSeconds = if (rate > 0) (candidate.size - next.received + rate - 1) / rate else null)
+                sampleTime = now; sampleBytes = next.received
+            }
         }
         if (progress.phase != UpdatePhase.READY) {
             mutableState.value = state.value.copy(stage = FirmwareStage.VERIFYING)
@@ -98,6 +138,9 @@ class FirmwareUpdater(private val connection: UpdateConnection, private val scop
         val value = UpdateProgress.decode(connection.request(opcode, payload))
         check(value.matches(file)) { "Update identity changed" }
         mutableState.value = state.value.copy(progress = value)
+        if (value.phase == UpdatePhase.VERIFYING) mutableState.value = state.value.copy(
+            stage = if (value.processing == 1) FirmwareStage.EXPANDING else FirmwareStage.VERIFYING,
+            remainingSeconds = null)
         return value
     }
     fun cancel() {
@@ -124,7 +167,8 @@ class FirmwareUpdater(private val connection: UpdateConnection, private val scop
                 val accepted = progress(Opcode.UPDATE_ACTIVATE, UpdateProgress.identify(candidate), candidate)
                 check(accepted.phase == UpdatePhase.ACTIVATED)
             } catch (error: Exception) {
-                if (error is CancellationException || error is RemoteOperationException) throw error
+                currentCoroutineContext().ensureActive()
+                if (error is RemoteOperationException) throw error
                 // The marker may already be durable when the reply is lost. Do
                 // not repeat activation: observe the reboot and target identity.
             }

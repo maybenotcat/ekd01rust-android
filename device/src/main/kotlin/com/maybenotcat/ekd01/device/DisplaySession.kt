@@ -24,6 +24,8 @@ data class ConnectionStatus(val state: ConnectionState, val reason: String? = nu
 /** Device-specific transport. Implementations never select another profile. */
 interface DisplayTransport {
     suspend fun send(frame: Frame)
+    suspend fun stream(token: Long, offset: Int, bytes: ByteArray, packets: Int): Int = error("OTA streaming unavailable")
+    fun bulk(active: Boolean) {}
     fun close()
 }
 
@@ -42,6 +44,9 @@ class DisplaySession(
     val status: StateFlow<ConnectionStatus> = mutableStatus.asStateFlow()
 
     fun setStatus(status: ConnectionStatus) { mutableStatus.value = status }
+    fun bulk(active: Boolean) = transport.bulk(active)
+    suspend fun stream(token: Long, offset: Int, bytes: ByteArray, packets: Int): Int =
+        transport.stream(token, offset, bytes, packets)
 
     suspend fun request(opcode: Int, payload: ByteArray, timeoutMillis: Long = 15_000): Frame {
         val result = CompletableDeferred<Frame>()

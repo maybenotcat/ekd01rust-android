@@ -8,7 +8,9 @@
     <string name="ota_activate_confirm">Restart this display and install the verified image?</string>
     <string name="ota_cancel_confirm">Discard this profile’s staged update? The running firmware stays unchanged.</string>
     <string name="ota_previous_image">Previously staged image: %1$s</string>
-    <string name="ota_resume_hint">Leaving this screen does not stop the transfer. After an app restart, select the same file to resume. Activation is a separate step.</string>
+    <string name="ota_resume_hint">Leaving this screen does not stop the transfer. Select the same file to resume after reconnecting. A compressed upload restarts if the display loses power. Activation is a separate step.</string>
+    <string name="ota_expanding">Unpacking to the spare slot</string>
+    <string name="ota_transfer_rate">%1$.1f KiB/s · about %2$d s remaining</string>
     <string name="ota_empty">Choose a firmware package</string>
     <string name="ota_selected">File validated</string>
     <string name="ota_waiting">Waiting for this display</string>

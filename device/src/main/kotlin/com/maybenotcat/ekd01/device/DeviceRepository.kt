@@ -55,6 +55,13 @@ class DeviceRepository(
     val snapshots = mutableSnapshots.asStateFlow()
     private val mutableError = MutableStateFlow<String?>(null)
     val error = mutableError.asStateFlow()
+    private val bulkProfiles = MutableStateFlow<Set<ProfileId>>(emptySet())
+    fun bulk(id: ProfileId, active: Boolean) {
+        bulkProfiles.update { if (active) it + id else it - id }
+        registry.get(id)?.bulk(active)
+    }
+    suspend fun stream(id: ProfileId, token: Long, offset: Int, bytes: ByteArray, packets: Int): Int =
+        requireNotNull(registry.get(id)).stream(token, offset, bytes, packets)
 
     fun start() {
         if (profileMonitor != null) return
@@ -120,7 +127,9 @@ class DeviceRepository(
                 update(id) { it.copy(connection = ready, buildId = identity.getString("build"), commitId = identity.optString("commit").takeIf { value -> value.isNotBlank() }, modifiedBuild = identity.optBoolean("modified"), hardware = identity.getString("hardware"), motorProtocol = identity.getInt("motor"),
                     capabilities = (0 until caps.length()).map { index -> caps.getString(index) }.toSet()) }
                 retry = 2000
+                ownedSession.bulk(id in bulkProfiles.value)
                 while (currentCoroutineContext().isActive && ownedSession.status.value.state == ConnectionState.READY) {
+                    if (id in bulkProfiles.value) { delay(250); continue }
                     val telemetry = Telemetry.decode(ResponseCodec.payload(ownedSession.request(Opcode.TELEMETRY, byteArrayOf())))
                     update(id) { it.copy(telemetry = telemetry, receivedMillis = SystemClock.elapsedRealtime()) }
                     delay(250)

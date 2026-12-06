@@ -47,6 +47,7 @@ class AndroidGattTransport(
     private val incoming = Channel<ByteArray>(32)
     private val assembler = Reassembler()
     private var request: BluetoothGattCharacteristic? = null
+    private var streamCharacteristic: BluetoothGattCharacteristic? = null
     private var streamId = 0
     @Volatile private var mtuPayload = 20
     @Volatile private var gatt: BluetoothGatt? = null
@@ -119,6 +120,7 @@ class AndroidGattTransport(
             execute(Operation.DISCOVER, null) { requireGatt().discoverServices() }
             val service = requireNotNull(requireGatt().getService(WireProtocol.SERVICE)) { "Application protocol v2 is unavailable" }
             request = requireNotNull(service.getCharacteristic(WireProtocol.REQUEST))
+            streamCharacteristic = service.getCharacteristic(WireProtocol.STREAM)
             val response = requireNotNull(service.getCharacteristic(WireProtocol.RESPONSE))
             check(requireGatt().setCharacteristicNotification(response, true))
             val cccd = requireNotNull(response.getDescriptor(CCCD))
@@ -190,6 +192,39 @@ class AndroidGattTransport(
                 }
             }
         }
+    }
+
+    override fun bulk(active: Boolean) {
+        if (!closed) gatt?.requestConnectionPriority(if (active) BluetoothGatt.CONNECTION_PRIORITY_HIGH else BluetoothGatt.CONNECTION_PRIORITY_BALANCED)
+    }
+
+    override suspend fun stream(token: Long, offset: Int, bytes: ByteArray, packets: Int): Int = sends.withLock {
+        check(!closed)
+        require(token in 1..0xffff_ffffL && offset >= 0 && packets in 1..8 && bytes.isNotEmpty())
+        // A bonded phone may cache the older service without the dedicated stream.
+        // New firmware also accepts stream Write Commands on the original request.
+        val characteristic = requireNotNull(streamCharacteristic ?: request) { "OTA stream characteristic unavailable" }
+        var sent = 0
+        repeat(packets) {
+            if (sent == bytes.size) return@repeat
+            val size = minOf(mtuPayload - 8, bytes.size - sent)
+            val packet = java.nio.ByteBuffer.allocate(8 + size).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+                .putInt(token.toInt()).putInt(offset + sent).put(bytes, sent, size).array()
+            // The callback throttles Android's local queue, not a remote ATT response.
+            execute(Operation.WRITE, characteristic.uuid) {
+                if (Build.VERSION.SDK_INT >= 33) {
+                    requireGatt().writeCharacteristic(characteristic, packet, BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE) == 0
+                } else {
+                    @Suppress("DEPRECATION")
+                    characteristic.value = packet
+                    characteristic.writeType = BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
+                    @Suppress("DEPRECATION")
+                    requireGatt().writeCharacteristic(characteristic)
+                }
+            }
+            sent += size
+        }
+        sent
     }
 
     private suspend fun execute(kind: Operation, uuid: UUID?, start: () -> Boolean) = operations.withLock {

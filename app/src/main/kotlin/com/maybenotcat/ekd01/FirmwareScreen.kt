@@ -64,9 +64,14 @@ fun FirmwareScreen(updater: FirmwareUpdater, device: DeviceSnapshot?, onClose: (
         Text(stringResource(stageLabel(state.stage)), style = MaterialTheme.typography.titleMedium)
         state.buildId?.let { Text("$it · ${state.bytes} B") }
         state.progress?.let { progress ->
-            val completed = if (state.stage == FirmwareStage.VERIFYING) progress.verified else progress.received
-            LinearProgressIndicator(progress = { if (progress.size > 0) completed.toFloat() / progress.size else 0f }, modifier = Modifier.fillMaxWidth())
-            Text("$completed / ${progress.size} B")
+            val processing = state.stage == FirmwareStage.VERIFYING || state.stage == FirmwareStage.EXPANDING
+            val completed = if (processing) progress.verified else progress.received
+            val total = if (processing) progress.imageSize else progress.size
+            LinearProgressIndicator(progress = { if (total > 0) completed.toFloat() / total else 0f }, modifier = Modifier.fillMaxWidth())
+            Text("$completed / $total B")
+            if (state.stage == FirmwareStage.UPLOADING && state.bytesPerSecond > 0) {
+                Text(stringResource(R.string.ota_transfer_rate, state.bytesPerSecond / 1024.0, state.remainingSeconds ?: 0))
+            }
             if (progress.buildId != state.buildId) Text(stringResource(R.string.ota_previous_image, progress.buildId))
         }
         state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
@@ -100,6 +105,7 @@ private fun stageLabel(stage: FirmwareStage): Int = when (stage) {
     FirmwareStage.WAITING -> R.string.ota_waiting
     FirmwareStage.UPLOADING -> R.string.ota_uploading
     FirmwareStage.VERIFYING -> R.string.ota_verifying
+    FirmwareStage.EXPANDING -> R.string.ota_expanding
     FirmwareStage.READY -> R.string.ota_ready
     FirmwareStage.REBOOTING -> R.string.ota_rebooting
     FirmwareStage.COMPLETE -> R.string.ota_complete

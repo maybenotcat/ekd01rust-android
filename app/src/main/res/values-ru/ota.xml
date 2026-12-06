@@ -8,7 +8,9 @@
     <string name="ota_activate_confirm">Перезапустить этот дисплей и установить проверенный образ?</string>
     <string name="ota_cancel_confirm">Удалить подготовленное обновление этого профиля? Работающая прошивка останется прежней.</string>
     <string name="ota_previous_image">Ранее подготовленный образ: %1$s</string>
-    <string name="ota_resume_hint">Выход с экрана не останавливает передачу. После перезапуска приложения выберите тот же файл для продолжения. Установка запускается отдельно.</string>
+    <string name="ota_resume_hint">Выход с экрана не останавливает передачу. Выберите тот же файл для продолжения после переподключения. При потере питания дисплея сжатая загрузка начинается заново. Установка запускается отдельно.</string>
+    <string name="ota_expanding">Распаковка в запасной слот</string>
+    <string name="ota_transfer_rate">%1$.1f КиБ/с · осталось примерно %2$d с</string>
     <string name="ota_empty">Выберите пакет прошивки</string>
     <string name="ota_selected">Файл проверен</string>
     <string name="ota_waiting">Ожидание этого дисплея</string>

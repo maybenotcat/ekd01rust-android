@@ -14,6 +14,7 @@ object WireProtocol {
     val SERVICE: UUID = UUID.fromString("7b8d0010-6f53-4ea1-9b66-734b1dd1e001")
     val REQUEST: UUID = UUID.fromString("7b8d0011-6f53-4ea1-9b66-734b1dd1e001")
     val RESPONSE: UUID = UUID.fromString("7b8d0012-6f53-4ea1-9b66-734b1dd1e001")
+    val STREAM: UUID = UUID.fromString("7b8d0013-6f53-4ea1-9b66-734b1dd1e001")
 
     fun encode(frame: Frame): ByteArray {
         require(frame.requestId in 0..0xffff_ffffL)
