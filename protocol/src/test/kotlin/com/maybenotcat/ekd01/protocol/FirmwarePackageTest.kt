@@ -58,11 +58,11 @@ class FirmwarePackageTest {
             words.putInt(0x540 + vector * 4, 0x10050570)
         }
         "EKAP".toByteArray().copyInto(image, 0x560)
-        byteArrayOf(1, 1, 1, 0).copyInto(image, 0x564)
+        byteArrayOf(1, 1, 2, 0).copyInto(image, 0x564)
         "12345678".toByteArray().copyInto(image, 0x568)
         val header = ByteArray(64)
         "EKOT".toByteArray().copyInto(header)
-        byteArrayOf(1, 0, 1, 1).copyInto(header, 4)
+        byteArrayOf(1, 0, 1, 2).copyInto(header, 4)
         ByteBuffer.wrap(header).order(ByteOrder.LITTLE_ENDIAN).putInt(8, image.size)
         "12345678".toByteArray().copyInto(header, 12)
         MessageDigest.getInstance("SHA-256").digest(image).copyInto(header, 20)

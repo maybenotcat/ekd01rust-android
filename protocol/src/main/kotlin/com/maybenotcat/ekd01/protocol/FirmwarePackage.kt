@@ -53,7 +53,8 @@ class FirmwarePackage private constructor(
     companion object {
         const val HEADER_BYTES = 64
         const val GZIP_HEADER_BYTES = 96
-        const val SLOT_BYTES = 0x200000
+        const val SLOT_BYTES = 0x375000
+        const val LAYOUT_VERSION = 2
         const val MAX_COMPRESSED_BYTES = SLOT_BYTES + 65536
         const val MAX_FILE_BYTES = GZIP_HEADER_BYTES + MAX_COMPRESSED_BYTES
         const val MAX_CHUNK = 1024
@@ -73,7 +74,7 @@ class FirmwarePackage private constructor(
             require(bytes.size >= headerBytes + 1)
             val header = bytes.copyOfRange(0, headerBytes)
             require(header.copyOfRange(0, 4).contentEquals("EKOT".toByteArray(Charsets.US_ASCII)))
-            require(header[5] == 0.toByte() && header[7] == 1.toByte()) {
+            require(header[5] == 0.toByte() && header[7] == LAYOUT_VERSION.toByte()) {
                 "Unsupported OTA target or layout"
             }
             if (version == 1) require(header.copyOfRange(52, 64).all { it == 0.toByte() })
@@ -111,7 +112,7 @@ class FirmwarePackage private constructor(
             val descriptor = image.copyOfRange(DESCRIPTOR_OFFSET, DESCRIPTOR_OFFSET + 16)
             require(descriptor.copyOfRange(0, 4).contentEquals("EKAP".toByteArray(Charsets.US_ASCII)))
             require(descriptor[4] == 1.toByte() && descriptor[5] == header[6]
-                && descriptor[6] == 1.toByte() && descriptor[7] == 0.toByte())
+                && descriptor[6] == LAYOUT_VERSION.toByte() && descriptor[7] == 0.toByte())
             require(descriptor.copyOfRange(8, 16).contentEquals(header.copyOfRange(12, 20))) {
                 "Image and package identities differ"
             }

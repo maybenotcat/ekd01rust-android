@@ -18,7 +18,8 @@ data class UpdateCapabilities(val available: Boolean, val hardware: FirmwarePack
             val chunk = input.getShort(8).toInt() and 65535
             val alignment = input.getShort(10).toInt() and 65535
             val checkpoint = input.getInt(12)
-            require(slot == FirmwarePackage.SLOT_BYTES && chunk in 4..FirmwarePackage.MAX_CHUNK
+            require(slot == FirmwarePackage.SLOT_BYTES) { "Incompatible flash layout; install the matching firmware and bootloader over USB" }
+            require(chunk in 4..FirmwarePackage.MAX_CHUNK
                 && chunk % 4 == 0 && alignment == 4 && checkpoint == FirmwarePackage.CHECKPOINT_BYTES)
             val window = if (streaming) input.getShort(20).toInt() and 65535 else 0
             if (streaming) require(input.getInt(16) == FirmwarePackage.MAX_COMPRESSED_BYTES && window in 1..8
