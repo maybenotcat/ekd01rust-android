@@ -7,6 +7,8 @@ import android.bluetooth.BluetoothGattCallback
 import android.bluetooth.BluetoothGattCharacteristic
 import android.bluetooth.BluetoothGattDescriptor
 import android.bluetooth.BluetoothProfile
+import android.bluetooth.BluetoothStatusCodes
+import android.util.Log
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -74,6 +76,7 @@ class AndroidGattTransport(
                 gatt = client
                 connected.value = true
             } else if (newState == BluetoothProfile.STATE_DISCONNECTED || status != BluetoothGatt.GATT_SUCCESS) {
+                Log.w("Ekd01Gatt", "Disconnected: GATT $status")
                 connected.value = false
                 completion?.result?.completeExceptionally(IllegalStateException("GATT disconnected ($status)"))
                 onStatus(ConnectionStatus(ConnectionState.DISCONNECTED, "GATT $status"))
@@ -181,15 +184,7 @@ class AndroidGattTransport(
         // Negotiated ATT size is independent of controller DLE. MTU 23 remains valid.
         for (packet in WireProtocol.fragment(WireProtocol.encode(frame), streamId, mtuPayload)) {
             execute(Operation.WRITE, characteristic.uuid) {
-                if (Build.VERSION.SDK_INT >= 33) {
-                    requireGatt().writeCharacteristic(characteristic, packet, BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT) == 0
-                } else {
-                    @Suppress("DEPRECATION")
-                    characteristic.value = packet
-                    characteristic.writeType = BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
-                    @Suppress("DEPRECATION")
-                    requireGatt().writeCharacteristic(characteristic)
-                }
+                startWrite(characteristic, packet, BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT)
             }
         }
     }
@@ -212,33 +207,49 @@ class AndroidGattTransport(
                 .putInt(token.toInt()).putInt(offset + sent).put(bytes, sent, size).array()
             // The callback throttles Android's local queue, not a remote ATT response.
             execute(Operation.WRITE, characteristic.uuid) {
-                if (Build.VERSION.SDK_INT >= 33) {
-                    requireGatt().writeCharacteristic(characteristic, packet, BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE) == 0
-                } else {
-                    @Suppress("DEPRECATION")
-                    characteristic.value = packet
-                    characteristic.writeType = BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
-                    @Suppress("DEPRECATION")
-                    requireGatt().writeCharacteristic(characteristic)
-                }
+                startWrite(characteristic, packet, BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE)
             }
             sent += size
         }
         sent
     }
 
+    private fun startWrite(characteristic: BluetoothGattCharacteristic, packet: ByteArray, type: Int): Boolean {
+        if (Build.VERSION.SDK_INT >= 33) {
+            val status = requireGatt().writeCharacteristic(characteristic, packet, type)
+            if (status == BluetoothStatusCodes.ERROR_GATT_WRITE_REQUEST_BUSY) throw GattWriteBusy("GATT write busy ($status)")
+            check(status == BluetoothStatusCodes.SUCCESS) { "GATT write rejected ($status)" }
+        } else {
+            @Suppress("DEPRECATION")
+            characteristic.value = packet
+            characteristic.writeType = type
+            @Suppress("DEPRECATION")
+            if (!requireGatt().writeCharacteristic(characteristic)) throw GattWriteBusy("GATT write not accepted")
+        }
+        return true
+    }
+
     private suspend fun execute(kind: Operation, uuid: UUID?, start: () -> Boolean) = operations.withLock {
         check(!closed)
-        val pending = Completion(kind, uuid, CompletableDeferred())
-        completion = pending
         try {
-            check(start()) { "GATT operation was not accepted" }
-            withTimeout(10_000) { pending.result.await() }
+            retryGattWrite {
+                check(!closed)
+                val pending = Completion(kind, uuid, CompletableDeferred())
+                completion = pending
+                try {
+                    check(start()) { "GATT $kind operation was not accepted" }
+                    withTimeout(10_000) { pending.result.await() }
+                } finally { if (completion === pending) completion = null }
+            }
         } catch (error: Exception) {
             // A late callback must never satisfy a subsequent operation.
+            val reason = "GATT $kind/$uuid: ${error.message ?: error.javaClass.simpleName}"
+            Log.w("Ekd01Gatt", reason)
+            // close() ignores late callbacks, so publish failure before closing.
+            if (!closed) onStatus(ConnectionStatus(ConnectionState.FAILED, reason))
             close()
             throw error
-        } finally { if (completion === pending) completion = null }
+        }
     }
 
     private fun complete(client: BluetoothGatt, kind: Operation, uuid: UUID?, status: Int) {
@@ -246,6 +257,8 @@ class AndroidGattTransport(
         val pending = completion ?: return
         if (pending.kind != kind || pending.uuid != uuid) return
         if (status == BluetoothGatt.GATT_SUCCESS) pending.result.complete(Unit)
+        else if (kind == Operation.WRITE && status == BluetoothGatt.GATT_CONNECTION_CONGESTED)
+            pending.result.completeExceptionally(GattWriteBusy("GATT write congested ($status)"))
         else pending.result.completeExceptionally(IllegalStateException("GATT operation failed ($status)"))
     }
     private fun notification(client: BluetoothGatt, characteristic: BluetoothGattCharacteristic, bytes: ByteArray) {
@@ -259,6 +272,7 @@ class AndroidGattTransport(
     override fun close() {
         if (closed) return
         closed = true
+        connected.value = false
         completion?.result?.cancel()
         incoming.close()
         receiver.cancel()

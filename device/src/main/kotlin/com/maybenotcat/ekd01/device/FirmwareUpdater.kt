@@ -62,7 +62,7 @@ class FirmwareUpdater(private val connection: UpdateConnection, private val scop
                     if (connection.ready()) throw error
                     firstAttempt = false
                     // BEGIN is explicitly idempotent for this owner and full manifest.
-                    mutableState.value = state.value.copy(stage = FirmwareStage.WAITING)
+                    mutableState.value = state.value.copy(stage = FirmwareStage.WAITING, error = error.message ?: error.javaClass.simpleName)
                 }
                 finally { connection.bulk(false) }
             }
@@ -137,7 +137,7 @@ class FirmwareUpdater(private val connection: UpdateConnection, private val scop
     private suspend fun progress(opcode: Int, payload: ByteArray, file: FirmwarePackage): UpdateProgress {
         val value = UpdateProgress.decode(connection.request(opcode, payload))
         check(value.matches(file)) { "Update identity changed" }
-        mutableState.value = state.value.copy(progress = value)
+        mutableState.value = state.value.copy(progress = value, error = null)
         if (value.phase == UpdatePhase.VERIFYING) mutableState.value = state.value.copy(
             stage = if (value.processing == 1) FirmwareStage.EXPANDING else FirmwareStage.VERIFYING,
             remainingSeconds = null)
