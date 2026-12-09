@@ -146,6 +146,7 @@ class DisplayViewModel(application: Application) : AndroidViewModel(application)
     }
     fun reconnect(id: ProfileId) = execute(id) {
         app.profiles.update(id) { it.copy(reconnect = true) }
+        app.devices.retryNow(id)
         startService()
     }
     fun disconnect(id: ProfileId) = execute(id) {

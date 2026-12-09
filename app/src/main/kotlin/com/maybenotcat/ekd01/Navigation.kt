@@ -1,6 +1,10 @@
 package com.maybenotcat.ekd01
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.tween
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -24,10 +28,11 @@ fun MainNavigation(model: DisplayViewModel = viewModel()) {
     val writing by model.writing.collectAsStateWithLifecycle()
     val diagnostics by model.diagnostics.collectAsStateWithLifecycle()
     val bonds by model.bonds.collectAsStateWithLifecycle()
-    val batteries by model.batteries.collectAsStateWithLifecycle()
     val close = { if (backStack.size > 1) backStack.removeLastOrNull(); Unit }
     fun ready(id: ProfileId) = state.snapshots[id]?.connection?.state == ConnectionState.READY
     NavDisplay(backStack = backStack, onBack = close,
+        transitionSpec = { fadeIn(tween(150)) togetherWith fadeOut(tween(100)) },
+        popTransitionSpec = { fadeIn(tween(150)) togetherWith fadeOut(tween(100)) },
         entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator()), entryProvider = entryProvider {
         entry<Main> {
             DisplayScreen(model, onSettings = { backStack.add(DisplaySettingsRoute(it.value)) },
@@ -35,7 +40,7 @@ fun MainNavigation(model: DisplayViewModel = viewModel()) {
         }
         entry<DisplaySettingsRoute> { route ->
             val id = ProfileId(route.profile)
-            LaunchedEffect(id) { model.readSettings(id) }
+            LaunchedEffect(id, ready(id)) { if (ready(id)) model.readSettings(id) }
             Column {
                 errors[id]?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 SettingsScreen(settings[id], state.snapshots[id]?.hardware, state.snapshots[id]?.motorProtocol,
@@ -58,7 +63,7 @@ fun MainNavigation(model: DisplayViewModel = viewModel()) {
             val id = ProfileId(route.profile)
             val units = remember(model, id) { model.imperial(id) }
             val imperial by units.collectAsStateWithLifecycle(initialValue = false)
-            LaunchedEffect(id) { model.readDiagnostics(id) }
+            LaunchedEffect(id, ready(id)) { if (ready(id)) model.readDiagnostics(id) }
             InformationScreen(diagnostics[id], state.snapshots[id],
                 error = errors[id], imperial = imperial,
                 onBattery = { backStack.add(BatteryRoute(id.value)) },
@@ -70,12 +75,16 @@ fun MainNavigation(model: DisplayViewModel = viewModel()) {
         }
         entry<BatteryRoute> { route ->
             val id = ProfileId(route.profile)
-            DisposableEffect(id) { val polling = model.watchBattery(id); onDispose { polling.cancel() } }
+            val batteries by model.batteries.collectAsStateWithLifecycle()
+            androidx.lifecycle.compose.LifecycleStartEffect(id, ready(id)) {
+                val polling = if (ready(id)) model.watchBattery(id) else null
+                onStopOrDispose { polling?.cancel() }
+            }
             BatteryScreen(batteries[id], ready(id), onClose = close)
         }
         entry<ClientsRoute> { route ->
             val id = ProfileId(route.profile)
-            LaunchedEffect(id) { model.readBonds(id) }
+            LaunchedEffect(id, ready(id)) { if (ready(id)) model.readBonds(id) }
             ClientsScreen(bonds[id], id in writing || !ready(id), errors[id],
                 onReload = { model.readBonds(id) }, onRevoke = { model.revokeBond(id, it) }, onClose = close)
         }
@@ -93,7 +102,7 @@ fun MainNavigation(model: DisplayViewModel = viewModel()) {
         entry<BbsMotorRoute> { route ->
             val id = ProfileId(route.profile)
             val editor = remember(id) { model.bbsEditor(id) }
-            LaunchedEffect(id) { model.readSettings(id) }
+            LaunchedEffect(id, ready(id)) { if (ready(id)) model.readSettings(id) }
             BbsMotorScreen(editor, ready(id) && state.snapshots[id]?.motorProtocol == 3,
                 settings[id] != null && id !in writing, errors[id],
                 onRange = { model.writeSetting(id, DisplaySetting.BBS_RANGE_MODE, it) },

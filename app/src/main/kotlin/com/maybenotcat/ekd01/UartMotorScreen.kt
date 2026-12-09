@@ -16,7 +16,7 @@ fun UartMotorScreen(editor: UartMotorEditor, connected: Boolean, onClose: () -> 
     val values = state.snapshot
     val editable = connected && !state.busy && values?.ready == true
     var editing by remember { mutableStateOf<NumberEdit?>(null) }
-    LaunchedEffect(editor) { editor.read() }
+    LaunchedEffect(editor, connected) { if (connected) editor.read() }
     Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(16.dp)) {
         ScreenHeader(if (editor.protocol == OriginalUartProtocol.TONGSHENG) "Tongsheng UART" else "Bafang UART", onClose)
         Text(stringResource(R.string.uart_local_settings))

@@ -36,7 +36,16 @@ class DisplayScanner(private val context: Context, private val scope: CoroutineS
             val appService = result.scanRecord?.serviceUuids?.any { it.uuid == WireProtocol.SERVICE } == true
             if (!appService && !name.startsWith("EKD01")) return
             val display = DiscoveredDisplay(result.device.address, name.ifBlank { "EKD01" }, result.rssi)
-            mutableDevices.update { entries -> (entries.filterNot { it.address == display.address } + display).sortedByDescending { it.rssi } }
+            // The picker shows names and addresses. RSSI noise must not move a
+            // row under the user's finger or recompose the dashboard.
+            mutableDevices.update { entries ->
+                val index = entries.indexOfFirst { it.address == display.address }
+                when {
+                    index < 0 -> entries + display
+                    entries[index].name == display.name -> entries
+                    else -> entries.toMutableList().apply { set(index, display) }
+                }
+            }
         }
         override fun onScanFailed(errorCode: Int) {
             mutableError.value = "BLE scan failed ($errorCode)"

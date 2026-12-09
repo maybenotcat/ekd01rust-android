@@ -40,7 +40,9 @@ fun DisplayScreen(model: DisplayViewModel,
     var profileName by remember { mutableStateOf("") }
     var permissionsDenied by remember { mutableStateOf(false) }
     val permissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
-        permissionsDenied = result.values.any { !it }
+        permissionsDenied = result.any { (permission, granted) ->
+            permission != Manifest.permission.POST_NOTIFICATIONS && !granted
+        }
         if (!permissionsDenied) { showDevices = true; model.scanner.start() }
     }
     val profile = state.profiles.firstOrNull { it.id == state.selected }
@@ -81,7 +83,8 @@ fun DisplayScreen(model: DisplayViewModel,
                 FilledTonalButton(onClick = {
                     val requested = if (Build.VERSION.SDK_INT >= 31) arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
                         else arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)
-                    permissions.launch(requested)
+                    permissions.launch(if (Build.VERSION.SDK_INT >= 33)
+                        requested + Manifest.permission.POST_NOTIFICATIONS else requested)
                 }) { Text(stringResource(R.string.devices)) }
             }
             if (state.profiles.size > 1) LazyRow(contentPadding = PaddingValues(horizontal = 20.dp),

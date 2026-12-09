@@ -22,16 +22,12 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeout
 import java.util.UUID
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
 
 /** One object owns one BluetoothGatt, one operation queue and one reassembler. */
 @SuppressLint("MissingPermission")
@@ -45,7 +41,8 @@ class AndroidGattTransport(
     private val context = context.applicationContext
     private val operations = Mutex()
     private val sends = Mutex()
-    private val connected = MutableStateFlow(false)
+    private val connected = CompletableDeferred<Unit>()
+    private val ended = CompletableDeferred<Unit>()
     private val incoming = Channel<ByteArray>(32)
     private val assembler = Reassembler()
     private var request: BluetoothGattCharacteristic? = null
@@ -74,10 +71,10 @@ class AndroidGattTransport(
             if (closed || (gatt != null && gatt !== client)) return
             if (status == BluetoothGatt.GATT_SUCCESS && newState == BluetoothProfile.STATE_CONNECTED) {
                 gatt = client
-                connected.value = true
+                connected.complete(Unit)
             } else if (newState == BluetoothProfile.STATE_DISCONNECTED || status != BluetoothGatt.GATT_SUCCESS) {
                 Log.w("Ekd01Gatt", "Disconnected: GATT $status")
-                connected.value = false
+                connected.completeExceptionally(IllegalStateException("GATT disconnected ($status)"))
                 completion?.result?.completeExceptionally(IllegalStateException("GATT disconnected ($status)"))
                 onStatus(ConnectionStatus(ConnectionState.DISCONNECTED, "GATT $status"))
                 close()
@@ -108,13 +105,16 @@ class AndroidGattTransport(
         check(gatt == null && !closed)
         onStatus(ConnectionStatus(ConnectionState.CONNECTING))
         try {
-            gatt = requireNotNull(device.connectGatt(context, false, callback, BluetoothDevice.TRANSPORT_LE))
-            withTimeout(20_000) { connected.first { it } }
+            synchronized(this) {
+                check(!closed)
+                gatt = requireNotNull(device.connectGatt(context, false, callback, BluetoothDevice.TRANSPORT_LE))
+            }
+            withTimeout(20_000) { connected.await() }
             if (device.bondState != BluetoothDevice.BOND_BONDED) {
                 onStatus(ConnectionStatus(ConnectionState.PAIRING))
                 withTimeout(90_000) { pair() }
             }
-            check(!closed && connected.value)
+            check(!closed)
             execute(Operation.MTU, null) {
                 if (!requireGatt().requestMtu(247)) completion?.result?.complete(Unit)
                 true
@@ -148,29 +148,32 @@ class AndroidGattTransport(
     private suspend fun pair() {
         var bondReceiver: BroadcastReceiver? = null
         try {
-            suspendCancellableCoroutine<Unit> { continuation ->
-                val receiver = object : BroadcastReceiver() {
-                    override fun onReceive(context: Context, intent: Intent) {
-                        @Suppress("DEPRECATION")
-                        val changed = intent.getParcelableExtra<BluetoothDevice>(BluetoothDevice.EXTRA_DEVICE)
-                        if (changed?.address != device.address || !continuation.isActive) return
-                        when (intent.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, BluetoothDevice.BOND_NONE)) {
-                            BluetoothDevice.BOND_BONDED -> continuation.resume(Unit)
-                            BluetoothDevice.BOND_NONE -> continuation.resumeWithException(
-                                IllegalStateException("Pairing rejected or keys revoked")
-                            )
-                        }
+            val bonded = CompletableDeferred<Unit>()
+            val receiver = object : BroadcastReceiver() {
+                override fun onReceive(context: Context, intent: Intent) {
+                    @Suppress("DEPRECATION")
+                    val changed = intent.getParcelableExtra<BluetoothDevice>(BluetoothDevice.EXTRA_DEVICE)
+                    if (changed?.address != device.address) return
+                    when (intent.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, BluetoothDevice.BOND_NONE)) {
+                        BluetoothDevice.BOND_BONDED -> bonded.complete(Unit)
+                        BluetoothDevice.BOND_NONE -> bonded.completeExceptionally(
+                            IllegalStateException("Pairing rejected or keys revoked")
+                        )
                     }
                 }
-                bondReceiver = receiver
-                ContextCompat.registerReceiver(
-                    context, receiver, IntentFilter(BluetoothDevice.ACTION_BOND_STATE_CHANGED),
-                    ContextCompat.RECEIVER_EXPORTED,
-                )
-                if (device.bondState == BluetoothDevice.BOND_BONDED) continuation.resume(Unit)
-                else if (device.bondState != BluetoothDevice.BOND_BONDING && !device.createBond()) {
-                    continuation.resumeWithException(IllegalStateException("Cannot start pairing"))
-                }
+            }
+            bondReceiver = receiver
+            ContextCompat.registerReceiver(
+                context, receiver, IntentFilter(BluetoothDevice.ACTION_BOND_STATE_CHANGED),
+                ContextCompat.RECEIVER_EXPORTED,
+            )
+            if (device.bondState == BluetoothDevice.BOND_BONDED) bonded.complete(Unit)
+            else if (device.bondState != BluetoothDevice.BOND_BONDING && !device.createBond()) {
+                bonded.completeExceptionally(IllegalStateException("Cannot start pairing"))
+            }
+            select<Unit> {
+                ended.onAwait { error("Display disconnected during pairing") }
+                bonded.onAwait { }
             }
         } finally {
             bondReceiver?.let { runCatching { context.unregisterReceiver(it) } }
@@ -269,10 +272,11 @@ class AndroidGattTransport(
         }
     }
     private fun requireGatt(): BluetoothGatt = checkNotNull(gatt).also { check(!closed) }
-    override fun close() {
+    @Synchronized override fun close() {
         if (closed) return
         closed = true
-        connected.value = false
+        ended.complete(Unit)
+        connected.cancel()
         completion?.result?.cancel()
         incoming.close()
         receiver.cancel()

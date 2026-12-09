@@ -4,6 +4,14 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ProfileReadinessTest {
+    @Test fun disconnectDuringIdentityLookupCannotResurrectTheSession() {
+        val gate = ProfileReadiness("display")
+        val lost = ConnectionStatus(ConnectionState.DISCONNECTED, "Link lost")
+        assertEquals(lost, gate.transport(lost))
+        assertNull(gate.transport(ConnectionStatus(ConnectionState.DISCOVERING)))
+        assertThrows(IllegalStateException::class.java) { gate.verify("display", false) }
+        assertEquals(ConnectionState.READY, ProfileReadiness("display").verify("display", false).state)
+    }
     @Test fun transactionalProfileValidationRejectsDuplicateAddressesAndIdentities() {
         val a = DisplayProfile(ProfileId("a"), "A", "00:01:02:03:04:05", stableIdentity = "stable-a")
         val b = DisplayProfile(ProfileId("b"), "B", "00:01:02:03:04:06", stableIdentity = "stable-b")

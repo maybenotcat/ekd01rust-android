@@ -29,7 +29,7 @@ fun BbsMotorScreen(editor: BbsMotorEditor, connected: Boolean, preferencesReady:
     val tools = state.tools
     val editable = connected && !state.busy && snapshot?.editable == true
     val toolsEditable = connected && !state.busy && tools?.firmware != null
-    LaunchedEffect(editor) { editor.read() }
+    LaunchedEffect(editor, connected) { if (connected) editor.read() }
     DisposableEffect(editor, page) {
         val polling = if (page == BbsPage.TOOLS || page == BbsPage.INFORMATION) editor.watchTools() else null
         onDispose { polling?.cancel() }

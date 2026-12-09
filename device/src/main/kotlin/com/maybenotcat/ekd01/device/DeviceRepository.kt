@@ -6,10 +6,15 @@ import android.content.Context
 import android.os.SystemClock
 import com.maybenotcat.ekd01.protocol.Opcode
 import com.maybenotcat.ekd01.protocol.ResponseCodec
+import com.maybenotcat.ekd01.protocol.RemoteOperationException
+import com.maybenotcat.ekd01.protocol.ResponseStatus
 import com.maybenotcat.ekd01.protocol.Telemetry
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.currentCoroutineContext
@@ -50,6 +55,9 @@ class DeviceRepository(
     private val manager = context.getSystemService(BluetoothManager::class.java)
     private val registry = SessionRegistry()
     private val connections = mutableMapOf<ProfileId, Job>()
+    private val retries = mutableMapOf<ProfileId, Channel<Unit>>()
+    private val bleDispatcher = Dispatchers.IO.limitedParallelism(1)
+    fun retryNow(id: ProfileId) { retries[id]?.trySend(Unit) }
     private var profileMonitor: Job? = null
     private val mutableSnapshots = MutableStateFlow<Map<ProfileId, DeviceSnapshot>>(emptyMap())
     val snapshots = mutableSnapshots.asStateFlow()
@@ -61,17 +69,22 @@ class DeviceRepository(
         registry.get(id)?.bulk(active)
     }
     suspend fun stream(id: ProfileId, token: Long, offset: Int, bytes: ByteArray, packets: Int): Int =
-        requireNotNull(registry.get(id)).stream(token, offset, bytes, packets)
+        withContext(bleDispatcher) { requireNotNull(registry.get(id)).stream(token, offset, bytes, packets) }
 
     fun start() {
         if (profileMonitor != null) return
         profileMonitor = scope.launch {
             profiles.profiles.catch { mutableError.value = it.message }.collect { entries ->
                 val wanted = entries.filter { it.reconnect }.map { it.id }.toSet()
-                for (id in connections.keys.toList().filterNot { it in wanted }) connections.remove(id)?.cancelAndJoin()
+                for (id in connections.keys.toList().filterNot { it in wanted }) {
+                    connections.remove(id)?.cancelAndJoin()
+                    retries.remove(id)?.close()
+                }
                 for (profile in entries.filter { it.reconnect }) {
                     if (connections[profile.id]?.isActive != true) {
-                        connections[profile.id] = scope.launch { maintain(profile.id) }
+                        val retry = Channel<Unit>(Channel.CONFLATED)
+                        retries[profile.id] = retry
+                        connections[profile.id] = scope.launch(bleDispatcher) { maintain(profile.id, retry) }
                     }
                 }
             }
@@ -80,17 +93,18 @@ class DeviceRepository(
     fun stop() {
         profileMonitor?.cancel(); profileMonitor = null
         connections.values.forEach { it.cancel() }; connections.clear()
+        retries.values.forEach { it.close() }; retries.clear()
     }
     suspend fun disconnect(id: ProfileId) { profiles.update(id) { it.copy(reconnect = false) } }
-    suspend fun request(id: ProfileId, opcode: Int, payload: ByteArray = byteArrayOf()): ByteArray {
+    suspend fun request(id: ProfileId, opcode: Int, payload: ByteArray = byteArrayOf()): ByteArray = withContext(bleDispatcher) {
         val session = requireNotNull(registry.get(id)) { "Display is disconnected" }
         check(session.status.value.state == ConnectionState.READY) { "Display is not ready" }
-        return ResponseCodec.payload(session.request(opcode, payload))
+        ResponseCodec.payload(session.request(opcode, payload))
     }
     private fun update(id: ProfileId, block: (DeviceSnapshot) -> DeviceSnapshot) {
         mutableSnapshots.update { old -> old + (id to block(old[id] ?: DeviceSnapshot())) }
     }
-    private suspend fun maintain(id: ProfileId) {
+    private suspend fun maintain(id: ProfileId, retrySignal: Channel<Unit>) {
         var retry = 2000L
         while (currentCoroutineContext().isActive) {
             val profile = profiles.profiles.first().firstOrNull { it.id == id && it.reconnect } ?: return
@@ -100,10 +114,11 @@ class DeviceRepository(
                 check(adapter.isEnabled) { "Bluetooth is disabled" }
                 val readiness = ProfileReadiness(profile.stableIdentity)
                 lateinit var ownedSession: DisplaySession
-                val transport = AndroidGattTransport(context, adapter.getRemoteDevice(profile.address), scope,
+                val linkScope = CoroutineScope(currentCoroutineContext())
+                val transport = AndroidGattTransport(context, adapter.getRemoteDevice(profile.address), linkScope,
                     onFrame = { ownedSession.receive(it) },
                     onStatus = { status ->
-                        scope.launch {
+                        linkScope.launch {
                             if (registry.get(id) !== ownedSession) return@launch
                             val accepted = readiness.transport(status) ?: return@launch
                             ownedSession.setStatus(accepted)
@@ -120,9 +135,11 @@ class DeviceRepository(
                 val identity = JSONObject(ResponseCodec.payload(ownedSession.request(Opcode.IDENTITY, byteArrayOf())).decodeToString())
                 require(identity.getInt("protocol") == 2)
                 val stable = identity.getString("id")
-                val ready = readiness.verify(stable, profiles.profiles.first().any { it.id != id && it.stableIdentity == stable })
+                val claimed = profiles.profiles.first().any { it.id != id && it.stableIdentity == stable }
+                require(!claimed && stable.isNotBlank())
                 if (profile.stableIdentity == null) profiles.update(id) { it.copy(stableIdentity = stable) }
                 val caps = identity.getJSONArray("capabilities")
+                val ready = readiness.verify(stable, claimed)
                 ownedSession.setStatus(ready)
                 update(id) { it.copy(connection = ready, buildId = identity.getString("build"), commitId = identity.optString("commit").takeIf { value -> value.isNotBlank() }, modifiedBuild = identity.optBoolean("modified"), hardware = identity.getString("hardware"), motorProtocol = identity.getInt("motor"),
                     capabilities = (0 until caps.length()).map { index -> caps.getString(index) }.toSet()) }
@@ -130,8 +147,12 @@ class DeviceRepository(
                 ownedSession.bulk(id in bulkProfiles.value)
                 while (currentCoroutineContext().isActive && ownedSession.status.value.state == ConnectionState.READY) {
                     if (id in bulkProfiles.value) { delay(250); continue }
-                    val telemetry = Telemetry.decode(ResponseCodec.payload(ownedSession.request(Opcode.TELEMETRY, byteArrayOf())))
-                    update(id) { it.copy(telemetry = telemetry, receivedMillis = SystemClock.elapsedRealtime()) }
+                    try {
+                        val telemetry = Telemetry.decode(ResponseCodec.payload(ownedSession.request(Opcode.TELEMETRY, byteArrayOf())))
+                        update(id) { it.copy(telemetry = telemetry, receivedMillis = SystemClock.elapsedRealtime()) }
+                    } catch (error: RemoteOperationException) {
+                        if (error.status != ResponseStatus.BUSY) throw error
+                    }
                     delay(250)
                 }
             } catch (error: Exception) {
@@ -146,7 +167,7 @@ class DeviceRepository(
                     session?.disconnect()
                 }
             }
-            delay(retry)
+            withTimeoutOrNull(retry) { retrySignal.receiveCatching() }
             retry = (retry * 2).coerceAtMost(30_000)
         }
     }

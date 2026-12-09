@@ -22,7 +22,7 @@ fun CanMotorScreen(editor: CanMotorEditor, connected: Boolean, onClose: () -> Un
     val snapshot = state.snapshot?.takeIf { it.target == state.target }
     val editable = connected && !state.busy && snapshot?.editable == true
     var editing by remember { mutableStateOf<NumberEdit?>(null) }
-    LaunchedEffect(editor) { editor.read() }
+    LaunchedEffect(editor, connected) { if (connected) editor.read() }
     LaunchedEffect(state.target) { editing = null }
     Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(16.dp)) {
         ScreenHeader("Bafang CAN", onClose)
