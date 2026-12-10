@@ -18,6 +18,7 @@ class Ekd01Application : Application() {
         FirmwareUpdater(object : UpdateConnection {
             override fun ready() = devices.snapshots.value[id]?.connection?.state == ConnectionState.READY
             override fun buildId() = devices.snapshots.value[id]?.buildId
+            override fun sessionGeneration() = devices.snapshots.value[id]?.sessionGeneration ?: 0L
             override suspend fun request(opcode: Int, payload: ByteArray) = devices.request(id, opcode, payload)
             override fun bulk(active: Boolean) = devices.bulk(id, active)
             override suspend fun stream(token: Long, offset: Int, bytes: ByteArray, packets: Int) =

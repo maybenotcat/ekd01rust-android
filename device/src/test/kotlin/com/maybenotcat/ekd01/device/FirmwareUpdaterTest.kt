@@ -49,6 +49,7 @@ class FirmwareUpdaterTest {
         val bytes = ByteArray(compressed.size)
         val link = object : UpdateConnection {
             override fun ready() = true
+            override fun sessionGeneration() = 1L
             override fun buildId() = "old"
             override fun bulk(active: Boolean) { modes += active }
             fun status(): ByteArray {
@@ -96,6 +97,12 @@ class FirmwareUpdaterTest {
 
     private class Link(val file: FirmwarePackage, val scope: CoroutineScope) : UpdateConnection {
         var online = true
+        var session = 1L
+        var confirmed = true
+        var reconnectImmediately = false
+        var supportsReceipt = true
+        var dropBeforeBegin = false
+        override fun sessionGeneration() = session
         var build = "old"
         var phase = UpdatePhase.IDLE
         var offset = 0
@@ -124,13 +131,27 @@ class FirmwareUpdaterTest {
         override suspend fun request(opcode: Int, payload: ByteArray): ByteArray = when (opcode) {
             Opcode.UPDATE_CAPABILITIES -> if (payload.size == 2) throw RemoteOperationException(ResponseStatus.UNSUPPORTED)
                 else ByteBuffer.allocate(16).order(ByteOrder.LITTLE_ENDIAN)
-                .put(1).put(0).put(1).put(1).putInt(FirmwarePackage.SLOT_BYTES)
+                .put(1).put(0).put(if (session == 1L || confirmed) 1 else 0).put(1).putInt(FirmwarePackage.SLOT_BYTES)
                 .putShort(1024).putShort(4).putInt(65536).array()
             Opcode.UPDATE_STATUS -> {
-                if (phase == UpdatePhase.VERIFYING) phase = UpdatePhase.READY
-                progress()
+                if (payload.size == 33) {
+                    if (!supportsReceipt) throw RemoteOperationException(ResponseStatus.INVALID)
+                    assertArrayEquals(UpdateProgress.identify(file), payload)
+                    byteArrayOf(if (confirmed) 1 else 0)
+                } else {
+                    if (phase == UpdatePhase.VERIFYING) phase = UpdatePhase.READY
+                    progress()
+                }
             }
-            Opcode.UPDATE_BEGIN -> { begins++; phase = UpdatePhase.RECEIVING; progress() }
+            Opcode.UPDATE_BEGIN -> {
+                if (dropBeforeBegin) {
+                    dropBeforeBegin = false
+                    online = false
+                    scope.launch { delay(1000); online = true; session++ }
+                    error("Lost before begin")
+                }
+                begins++; phase = UpdatePhase.RECEIVING; progress()
+            }
             Opcode.UPDATE_CHUNK -> {
                 val at = ByteBuffer.wrap(payload).order(ByteOrder.LITTLE_ENDIAN).getInt(33)
                 check(at == offset)
@@ -149,11 +170,16 @@ class FirmwareUpdaterTest {
             Opcode.UPDATE_CANCEL -> { phase = UpdatePhase.IDLE; offset = 0; progress() }
             Opcode.UPDATE_ACTIVATE -> {
                 activations++; phase = UpdatePhase.ACTIVATED
-                scope.launch {
-                    delay(500); online = false
-                    delay(1500); build = if (reportDifferentBuild) "old" else file.buildId; online = true
+                val reply = progress()
+                fun reboot() {
+                    build = if (reportDifferentBuild) "old" else file.buildId
+                    phase = UpdatePhase.IDLE; offset = 0; session++; online = true
                 }
-                progress()
+                if (reconnectImmediately) reboot() else scope.launch {
+                    delay(500); online = false
+                    delay(1500); reboot()
+                }
+                reply
             }
             else -> error("Unexpected operation")
         }
@@ -178,6 +204,31 @@ class FirmwareUpdaterTest {
         updater.select(file); updater.upload(); advanceUntilIdle()
         assertEquals(FirmwareStage.READY, updater.state.value.stage)
         assertFalse(updater.state.value.busy)
+    }
+
+    @Test fun alreadyReconnectedDisplayCanConfirmWithEitherProtocol() = runTest {
+        for (receipt in listOf(true, false)) {
+            val file = candidate()
+            val link = Link(file, this).also { it.reconnectImmediately = true; it.supportsReceipt = receipt }
+            val updater = FirmwareUpdater(link, this, StandardTestDispatcher(testScheduler))
+            updater.select(file); updater.upload(); advanceUntilIdle()
+            updater.activate(); advanceUntilIdle()
+            assertEquals(FirmwareStage.COMPLETE, updater.state.value.stage)
+            assertEquals(1, link.activations)
+        }
+    }
+
+    @Test fun disconnectBeforeBeginCanRestartAndAnUnconfirmedBuildCannotComplete() = runTest {
+        val file = candidate()
+        val link = Link(file, this).also { it.dropBeforeBegin = true }
+        val updater = FirmwareUpdater(link, this, StandardTestDispatcher(testScheduler))
+        updater.select(file); updater.upload(); advanceUntilIdle()
+        assertEquals(FirmwareStage.READY, updater.state.value.stage)
+        link.confirmed = false
+        updater.activate(); advanceUntilIdle()
+        assertEquals(FirmwareStage.FAILED, updater.state.value.stage)
+        assertFalse(updater.state.value.busy)
+        assertEquals(1, link.activations)
     }
 
     @Test fun malformedIdentityAndRollbackNeverBecomeSuccessfulUpdates() = runTest {

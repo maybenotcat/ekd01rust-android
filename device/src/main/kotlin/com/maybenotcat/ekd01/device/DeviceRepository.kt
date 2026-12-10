@@ -40,6 +40,7 @@ data class DeviceSnapshot(
     val hardware: String? = null,
     val motorProtocol: Int? = null,
     val capabilities: Set<String> = emptySet(),
+    val sessionGeneration: Long = 0,
 ) {
     fun fresh(now: Long): Boolean = connection.state == ConnectionState.READY && now - receivedMillis in 0..3000
 }
@@ -141,7 +142,7 @@ class DeviceRepository(
                 val caps = identity.getJSONArray("capabilities")
                 val ready = readiness.verify(stable, claimed)
                 ownedSession.setStatus(ready)
-                update(id) { it.copy(connection = ready, buildId = identity.getString("build"), commitId = identity.optString("commit").takeIf { value -> value.isNotBlank() }, modifiedBuild = identity.optBoolean("modified"), hardware = identity.getString("hardware"), motorProtocol = identity.getInt("motor"),
+                update(id) { it.copy(connection = ready, sessionGeneration = it.sessionGeneration + 1, buildId = identity.getString("build"), commitId = identity.optString("commit").takeIf { value -> value.isNotBlank() }, modifiedBuild = identity.optBoolean("modified"), hardware = identity.getString("hardware"), motorProtocol = identity.getInt("motor"),
                     capabilities = (0 until caps.length()).map { index -> caps.getString(index) }.toSet()) }
                 retry = 2000
                 ownedSession.bulk(id in bulkProfiles.value)

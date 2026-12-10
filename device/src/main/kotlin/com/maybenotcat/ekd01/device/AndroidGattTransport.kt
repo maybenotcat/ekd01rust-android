@@ -154,10 +154,15 @@ class AndroidGattTransport(
                     @Suppress("DEPRECATION")
                     val changed = intent.getParcelableExtra<BluetoothDevice>(BluetoothDevice.EXTRA_DEVICE)
                     if (changed?.address != device.address) return
-                    when (intent.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, BluetoothDevice.BOND_NONE)) {
+                    val state = intent.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, BluetoothDevice.ERROR)
+                    val previous = intent.getIntExtra(BluetoothDevice.EXTRA_PREVIOUS_BOND_STATE, BluetoothDevice.ERROR)
+                    // Delivery can lag behind a subsequent pairing attempt.
+                    if (state != device.bondState) return
+                    Log.d("Ekd01Gatt", "Bond state: $previous -> $state")
+                    when (state) {
                         BluetoothDevice.BOND_BONDED -> bonded.complete(Unit)
-                        BluetoothDevice.BOND_NONE -> bonded.completeExceptionally(
-                            IllegalStateException("Pairing rejected or keys revoked")
+                        BluetoothDevice.BOND_NONE -> if (previous == BluetoothDevice.BOND_BONDING) bonded.completeExceptionally(
+                            IllegalStateException("Android did not complete pairing")
                         )
                     }
                 }

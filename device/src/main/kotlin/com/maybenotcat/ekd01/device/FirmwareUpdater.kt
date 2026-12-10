@@ -15,6 +15,7 @@ data class FirmwareState(val stage: FirmwareStage = FirmwareStage.EMPTY,
 interface UpdateConnection {
     fun ready(): Boolean
     fun buildId(): String?
+    fun sessionGeneration(): Long
     suspend fun request(opcode: Int, payload: ByteArray): ByteArray
     fun bulk(active: Boolean) {}
     suspend fun stream(token: Long, offset: Int, bytes: ByteArray, packets: Int): Int = error("OTA streaming unavailable")
@@ -47,20 +48,20 @@ class FirmwareUpdater(private val connection: UpdateConnection, private val scop
         val candidate = file ?: return
         if (state.value.busy) return
         launch(FirmwareStage.WAITING) {
-            var firstAttempt = true
+            var began = false
             while (true) {
                 waitReady()
+                val session = connection.sessionGeneration()
                 try {
                     connection.bulk(true)
-                    transfer(candidate, firstAttempt)
+                    transfer(candidate, !began) { began = true }
                     break
                 }
                 catch (error: Exception) {
                     currentCoroutineContext().ensureActive()
                     if (error is RemoteOperationException) throw error
                     delay(300) // Let a closed GATT propagate to the repository.
-                    if (connection.ready()) throw error
-                    firstAttempt = false
+                    if (connection.ready() && connection.sessionGeneration() == session) throw error
                     // BEGIN is explicitly idempotent for this owner and full manifest.
                     mutableState.value = state.value.copy(stage = FirmwareStage.WAITING, error = error.message ?: error.javaClass.simpleName)
                 }
@@ -71,7 +72,7 @@ class FirmwareUpdater(private val connection: UpdateConnection, private val scop
     private suspend fun waitReady() = withTimeout(120_000) {
         while (!connection.ready()) delay(250)
     }
-    private suspend fun transfer(selected: FirmwarePackage, allowNew: Boolean) {
+    private suspend fun transfer(selected: FirmwarePackage, allowNew: Boolean, onBegin: () -> Unit) {
         val encoded = try { connection.request(Opcode.UPDATE_CAPABILITIES, byteArrayOf(0, 2)) }
         catch (error: RemoteOperationException) {
             if (error.status != ResponseStatus.UNSUPPORTED) throw error
@@ -89,6 +90,7 @@ class FirmwareUpdater(private val connection: UpdateConnection, private val scop
             error("Another image is staged for this profile; cancel it before starting a different update")
         }
         var progress = progress(Opcode.UPDATE_BEGIN, candidate.manifest(), candidate)
+        onBegin()
         check(progress.phase != UpdatePhase.FAILED && progress.phase != UpdatePhase.ACTIVATED) { "Cancel the previous update before restarting" }
         var noProgress = 0
         var sampleTime = System.nanoTime()
@@ -163,6 +165,8 @@ class FirmwareUpdater(private val connection: UpdateConnection, private val scop
         if (state.value.busy || state.value.stage != FirmwareStage.READY) return
         launch(FirmwareStage.REBOOTING) {
             waitReady()
+            val before = connection.sessionGeneration()
+            val previousBuild = connection.buildId()
             try {
                 val accepted = progress(Opcode.UPDATE_ACTIVATE, UpdateProgress.identify(candidate), candidate)
                 check(accepted.phase == UpdatePhase.ACTIVATED)
@@ -173,9 +177,28 @@ class FirmwareUpdater(private val connection: UpdateConnection, private val scop
                 // not repeat activation: observe the reboot and target identity.
             }
             withTimeout(120_000) {
-                while (connection.ready()) delay(100)
-                while (!connection.ready()) delay(250)
+                while (!connection.ready() || connection.sessionGeneration() == before) delay(250)
                 check(connection.buildId() == candidate.buildId) { "Display restarted with a different build; update may have rolled back" }
+                while (true) {
+                    val confirmed = try {
+                        val receipt = connection.request(Opcode.UPDATE_STATUS, UpdateProgress.identify(candidate))
+                        require(receipt.size == 1 && receipt[0].toInt() in 0..1)
+                        receipt[0].toInt() == 1
+                    } catch (error: RemoteOperationException) {
+                        when (error.status) {
+                            ResponseStatus.BUSY -> false
+                            ResponseStatus.INVALID, ResponseStatus.UNSUPPORTED -> {
+                                // Older firmware can prove a different build booted and released its rollback slot.
+                                check(previousBuild != candidate.buildId) { "This firmware cannot confirm a same-build reinstall" }
+                                val caps = UpdateCapabilities.decode(connection.request(Opcode.UPDATE_CAPABILITIES, byteArrayOf(0)))
+                                caps.available && UpdateProgress.decode(connection.request(Opcode.UPDATE_STATUS, byteArrayOf(0))).phase == UpdatePhase.IDLE
+                            }
+                            else -> throw error
+                        }
+                    }
+                    if (confirmed) break
+                    delay(500)
+                }
             }
             mutableState.value = state.value.copy(stage = FirmwareStage.COMPLETE)
         }
@@ -185,6 +208,10 @@ class FirmwareUpdater(private val connection: UpdateConnection, private val scop
         mutableState.value = state.value.copy(stage = stage, busy = true, error = null)
         job = scope.launch {
             try { action() }
+            catch (error: TimeoutCancellationException) {
+                currentCoroutineContext().ensureActive()
+                if (ticket == generation) mutableState.value = state.value.copy(stage = FirmwareStage.FAILED, error = error.message)
+            }
             catch (error: CancellationException) { throw error }
             catch (error: Exception) {
                 if (ticket == generation) mutableState.value = state.value.copy(stage = FirmwareStage.FAILED, error = error.message)
