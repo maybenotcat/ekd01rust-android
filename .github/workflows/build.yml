@@ -1,0 +1,65 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  release-apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && 'release' || 'build' }}
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Select Java 17 and install the Android SDK platform
+        run: |
+          echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_17_X64/bin" >> "$GITHUB_PATH"
+          JAVA_HOME="$JAVA_HOME_17_X64" sdkmanager "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Build optimized release APK
+        run: ./gradlew :app:assembleRelease --no-daemon --max-workers=2 --console=plain
+
+      - name: Sign and verify release APK
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          : "${ANDROID_KEYSTORE_BASE64:?Missing ANDROID_KEYSTORE_BASE64 secret}"
+          : "${ANDROID_KEYSTORE_PASSWORD:?Missing ANDROID_KEYSTORE_PASSWORD secret}"
+          umask 077
+          keystore=$(mktemp "$RUNNER_TEMP/ekd01-signing.XXXXXX")
+          trap 'rm -f -- "$keystore"' EXIT
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$keystore"
+          apksigner="$ANDROID_HOME/build-tools/36.0.0/apksigner"
+          apk_dir=app/build/outputs/apk/release
+          "$apksigner" sign --ks "$keystore" --ks-type PKCS12 \
+            --ks-key-alias ekd01-release --ks-pass env:ANDROID_KEYSTORE_PASSWORD \
+            --out "$apk_dir/app-release.apk" "$apk_dir/app-release-unsigned.apk"
+          "$apksigner" verify "$apk_dir/app-release.apk"
+
+      - name: Upload signed release APK
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: ekd01-android-release-${{ github.sha }}
+          path: app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+
+      - name: Upload unsigned build APK
+        if: github.event_name == 'pull_request' || github.ref != 'refs/heads/main'
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: ekd01-android-unsigned-${{ github.sha }}
+          path: app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error
