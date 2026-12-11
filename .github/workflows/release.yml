@@ -1,0 +1,74 @@
+name: Publish Android release
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "Successful Build Android APK run ID (from /actions/runs/ URL)"
+        required: true
+        type: string
+      tag:
+        description: "New release tag, for example v0.2.0"
+        required: true
+        type: string
+      draft:
+        description: "Create a draft instead of publishing immediately"
+        default: true
+        type: boolean
+
+permissions:
+  actions: read
+  contents: write
+
+concurrency:
+  group: publish-android-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN_ID: ${{ inputs.run_id }}
+      RELEASE_TAG: ${{ inputs.tag }}
+      DRAFT: ${{ inputs.draft }}
+    steps:
+      - name: Validate source build and tag
+        id: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$RUN_ID" =~ ^[0-9]+$ ]]
+          [[ "$RELEASE_TAG" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]]
+          gh api "repos/$GH_REPO/git/matching-refs/tags/$RELEASE_TAG" |
+            jq -e --arg ref "refs/tags/$RELEASE_TAG" 'all(.[]; .ref != $ref)' >/dev/null
+          sha=$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID" | jq -er --arg repo "$GH_REPO" '
+            select(.status == "completed" and .conclusion == "success" and
+                   .path == ".github/workflows/build.yml" and .head_branch == "main" and
+                   (.event == "push" or .event == "workflow_dispatch") and
+                   .head_repository.full_name == $repo) | .head_sha')
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]]
+          echo "BUILD_SHA=$sha" >> "$GITHUB_ENV"
+          echo "run_id=$RUN_ID" >> "$GITHUB_OUTPUT"
+
+      - name: Download signed APK
+        uses: actions/download-artifact@v8
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.source.outputs.run_id }}
+          name: EKD01-Android.apk
+          path: release
+
+      - name: Create GitHub release
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s release/EKD01-Android.apk
+          printf 'APK from commit `%s`.\n\nSource build: https://github.com/%s/actions/runs/%s\n' \
+            "$BUILD_SHA" "$GH_REPO" "$RUN_ID" > notes.md
+          args=(--repo "$GH_REPO" --target "$BUILD_SHA" --title "$RELEASE_TAG" --notes-file notes.md)
+          if [[ "$DRAFT" == "true" ]]; then args+=(--draft); fi
+          gh release create "$RELEASE_TAG" release/EKD01-Android.apk "${args[@]}"

@@ -49,21 +49,25 @@ jobs:
           apk_dir=app/build/outputs/apk/release
           "$apksigner" sign --ks "$keystore" --ks-type PKCS12 \
             --ks-key-alias ekd01-release --ks-pass env:ANDROID_KEYSTORE_PASSWORD \
-            --out "$apk_dir/app-release.apk" "$apk_dir/app-release-unsigned.apk"
-          "$apksigner" verify "$apk_dir/app-release.apk"
+            --out "$apk_dir/EKD01-Android.apk" "$apk_dir/app-release-unsigned.apk"
+          "$apksigner" verify "$apk_dir/EKD01-Android.apk"
 
       - name: Upload signed release APK
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: ekd01-android-release-${{ github.sha }}
-          path: app/build/outputs/apk/release/app-release.apk
+          path: app/build/outputs/apk/release/EKD01-Android.apk
+          archive: false
           if-no-files-found: error
+
+      - name: Name unsigned build APK
+        if: github.event_name == 'pull_request' || github.ref != 'refs/heads/main'
+        run: cp app/build/outputs/apk/release/app-release-unsigned.apk app/build/outputs/apk/release/EKD01-Android-unsigned.apk
 
       - name: Upload unsigned build APK
         if: github.event_name == 'pull_request' || github.ref != 'refs/heads/main'
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: ekd01-android-unsigned-${{ github.sha }}
-          path: app/build/outputs/apk/release/app-release-unsigned.apk
+          path: app/build/outputs/apk/release/EKD01-Android-unsigned.apk
+          archive: false
           if-no-files-found: error
