@@ -16,7 +16,7 @@ class UartMotorSettingsTest {
         assertThrows(IllegalArgumentException::class.java) { tong.write(25, 350) }
         assertThrows(IllegalArgumentException::class.java) { tong.write(25, 265) }
         data[1] = 2
-        assertThrows(IllegalArgumentException::class.java) { UartMotorSettings.decode(data) }
+        assertEquals(99, UartMotorSettings.decode(data).speedLimit)
         data[10] = 0x70; data[11] = 0x17 // 6000, 60 km/h
         data[12] = 0x5e; data[13] = 1 // 350, 35 inches
         val bafang = UartMotorSettings.decode(data)
@@ -25,7 +25,8 @@ class UartMotorSettingsTest {
         bafang.write(10, 50)
         bafang.write(60, 350)
         bafang.write(25, 265) // Preserve the existing Bafang payload acceptance.
-        assertThrows(IllegalArgumentException::class.java) { bafang.write(99, 340) }
+        bafang.write(99, 340)
+        assertThrows(IllegalArgumentException::class.java) { bafang.write(100, 340) }
     }
     @Test fun localSettingsDoNotDecodeCanVerifiedOrBbsStatesAsUartSuccess() {
         val data = byteArrayOf(1, 1, 0, 11, 7, 0, 0, 0, 3, 5, 0xc4.toByte(), 9, 4, 1, 0x1a, 8)

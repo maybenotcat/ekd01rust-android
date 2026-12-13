@@ -1,0 +1,96 @@
+package com.maybenotcat.ekd01.protocol
+
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+
+enum class StockGroup(val id: Int, val size: Int) {
+    ID(0x50, 19), BASIC(0x52, 24), PAS(0x53, 11), THROTTLE(0x54, 6), CALIBRATION(0xfe, 2);
+
+    fun read(start: Boolean) = byteArrayOf(2, id.toByte(), if (start) 1 else 0)
+}
+
+enum class StockCalibration(val command: Int) { INCREASE(2), DECREASE(3), SAVE(4) }
+
+data class StockField(val range: IntRange, val scale: Int = 1, val automatic: Boolean = false) {
+    fun accepts(value: Int) = value in range || (automatic && value == 255)
+}
+
+enum class StockStatus(val code: Int) {
+    READY(2), PENDING(3), VERIFIED(5), TIMEOUT(6), INVALID(7), MISMATCH(8)
+}
+
+class StockBafang private constructor(
+    val group: StockGroup, val status: StockStatus, val revision: Int, val currentCap: Int?,
+    val errorField: Int?, val values: List<Int>,
+) {
+    val ready get() = status == StockStatus.READY || status == StockStatus.VERIFIED
+
+    fun field(index: Int): StockField {
+        require(ready && index in values.indices)
+        return when (group) {
+            StockGroup.BASIC -> when (index) {
+                0 -> StockField(38..43)
+                1 -> StockField(0..(currentCap ?: 28))
+                22 -> StockField(32..60, scale = 2)
+                23 -> StockField(1..63)
+                else -> StockField(0..100)
+            }
+            StockGroup.PAS -> when (index) {
+                0 -> StockField(0..3)
+                1 -> StockField(0..9, automatic = true)
+                2 -> StockField(15..40, automatic = true)
+                3 -> StockField(0..100)
+                4, 8 -> StockField(1..8)
+                5 -> StockField(1..20)
+                6 -> StockField(10..80, automatic = true)
+                7 -> StockField(1..255)
+                9 -> StockField(0..255)
+                else -> StockField(1..100)
+            }
+            StockGroup.THROTTLE -> when (index) {
+                0, 1 -> StockField(0..50, scale = 10)
+                2 -> StockField(0..1)
+                3 -> StockField(0..9, automatic = true)
+                4 -> StockField(15..40, automatic = true)
+                else -> StockField(0..100)
+            }
+            else -> error("No editable fields")
+        }
+    }
+
+    private fun header(size: Int) = ByteBuffer.allocate(size).order(ByteOrder.LITTLE_ENDIAN)
+        .put(2.toByte()).put(group.id.toByte()).putInt(revision)
+
+    fun write(index: Int, value: Int): ByteArray {
+        require(field(index).accepts(value) && values[index] != value)
+        return header(8).put(index.toByte()).put(value.toByte()).array()
+    }
+
+    fun calibrate(action: StockCalibration): ByteArray {
+        require(ready && group == StockGroup.CALIBRATION)
+        require(when (action) {
+            StockCalibration.INCREASE -> values[1] < 32
+            StockCalibration.DECREASE -> values[1] > -32
+            StockCalibration.SAVE -> values[1] != values[0]
+        })
+        return header(7).put(action.command.toByte()).array()
+    }
+
+    companion object {
+        fun decode(group: StockGroup, bytes: ByteArray): StockBafang {
+            require(bytes.size == 35)
+            val buffer = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+            fun next() = buffer.get().toInt() and 255
+            require(next() == 1 && next() == 2 && next() == group.id)
+            val code = next()
+            val status = StockStatus.entries.single { it.code == code }
+            val revision = buffer.int
+            val cap = next().also { require(it == 0 || it == 28 || it == 30) }
+            val error = next().takeUnless { it == 255 }
+            val size = next()
+            require(size == if (status == StockStatus.READY || status == StockStatus.VERIFIED) group.size else 0)
+            return StockBafang(group, status, revision, cap.takeIf { it != 0 }, error,
+                List(size) { if (group == StockGroup.CALIBRATION) buffer.get().toInt() else next() })
+        }
+    }
+}

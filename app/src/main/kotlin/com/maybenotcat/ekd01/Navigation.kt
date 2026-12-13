@@ -97,7 +97,15 @@ fun MainNavigation(model: DisplayViewModel = viewModel()) {
             val id = ProfileId(route.profile)
             val protocol = OriginalUartProtocol.entries.single { it.id == route.protocol }
             val editor = remember(id, protocol) { model.uartEditor(id, protocol) }
-            UartMotorScreen(editor, ready(id), onClose = close)
+            UartMotorScreen(editor, ready(id) && state.snapshots[id]?.motorProtocol == route.protocol,
+                onAdvanced = { backStack.add(StockBafangRoute(id.value)) }, onClose = close)
+        }
+        entry<StockBafangRoute> { route ->
+            val id = ProfileId(route.profile)
+            val snapshot = state.snapshots[id]
+            val scope = rememberCoroutineScope()
+            val editor = remember(id, snapshot?.sessionGeneration) { model.stockEditor(id, scope) }
+            StockBafangScreen(editor, ready(id) && snapshot?.motorProtocol == OriginalUartProtocol.BAFANG.id, close)
         }
         entry<BbsMotorRoute> { route ->
             val id = ProfileId(route.profile)

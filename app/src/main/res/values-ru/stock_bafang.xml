@@ -1,0 +1,51 @@
+<resources>
+    <string name="stock_speed_hint">В прошивках CRR10E4830E105001.1 и CRR10E5228E105022.1 значения 15–39 задают скорость в км/ч. Значение 40 обнуляет порог скорости.</string>
+    <string name="stock_advanced">Расширенные настройки двигателя</string>
+    <string name="stock_save">Сохранить в контроллер</string>
+    <string name="stock_automatic">С дисплея</string>
+    <string name="stock_default_value">По умолчанию</string>
+    <string name="stock_failed">Не удалось подтвердить настройки контроллера. Обновите данные перед изменением.</string>
+    <string name="stock_verified">Запись проверена</string>
+    <string name="stock_live">Текущая поправка</string>
+    <string name="stock_saved">Сохранённая поправка</string>
+    <string name="stock_current">Ток уровня %1$d (%%)</string>
+    <string name="stock_speed">Скорость уровня %1$d (%%)</string>
+    <string name="stock_hint">PAS и ручка газа могут брать лимит с дисплея или использовать свою скорость. Лимиты уровней задаются в процентах.</string>
+    <string name="stock_cap">Лимит тока прошивки</string>
+    <string name="stock_offline">Дисплей отключён или протокол изменён</string>
+    <string-array name="stock_groups">
+        <item>Основные</item>
+        <item>Ток</item>
+        <item>Скорость</item>
+        <item>PAS</item>
+        <item>Ручка газа</item>
+        <item>Калибровка</item>
+    </string-array>
+    <string-array name="stock_basic">
+        <item>Порог отключения (В)</item>
+        <item>Максимальный ток (А)</item>
+        <item>Колесо в контроллере (дюймы)</item>
+        <item>Импульсов на оборот</item>
+    </string-array>
+    <string-array name="stock_pas">
+        <item>Тип датчика</item>
+        <item>Уровень ассиста</item>
+        <item>Лимит скорости (км/ч)</item>
+        <item>Стартовый ток (%)</item>
+        <item>Плавный старт</item>
+        <item>Импульсы запуска</item>
+        <item>Режим работы</item>
+        <item>Задержка остановки</item>
+        <item>Спад тока</item>
+        <item>Спад при остановке</item>
+        <item>Поддерживаемый ток (%)</item>
+    </string-array>
+    <string-array name="stock_throttle">
+        <item>Начальное напряжение (В)</item>
+        <item>Конечное напряжение (В)</item>
+        <item>Режим управления</item>
+        <item>Уровень ассиста</item>
+        <item>Лимит скорости (км/ч)</item>
+        <item>Стартовый ток (%)</item>
+    </string-array>
+</resources>

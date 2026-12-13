@@ -5,7 +5,7 @@ import java.nio.ByteOrder
 
 enum class OriginalUartProtocol(val id: Int, val speedLimits: IntRange, val wheelSizesX10: IntRange) {
     TONGSHENG(1, 11..99, 60..340),
-    BAFANG(2, 10..60, 50..350);
+    BAFANG(2, 10..99, 50..350);
 
     fun accepts(speedLimit: Int, wheelX10: Int): Boolean =
         speedLimit in speedLimits && wheelX10 in wheelSizesX10 &&

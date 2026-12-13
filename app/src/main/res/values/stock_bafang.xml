@@ -1,0 +1,51 @@
+<resources>
+    <string name="stock_speed_hint">On CRR10E4830E105001.1 and CRR10E5228E105022.1, 15–39 sets a fixed speed in km/h. The value 40 clears the speed threshold.</string>
+    <string name="stock_advanced">Advanced motor settings</string>
+    <string name="stock_save">Save to controller</string>
+    <string name="stock_automatic">By display</string>
+    <string name="stock_default_value">Default</string>
+    <string name="stock_failed">Could not confirm controller settings. Reload before editing.</string>
+    <string name="stock_verified">Saved and verified</string>
+    <string name="stock_live">Live correction</string>
+    <string name="stock_saved">Saved correction</string>
+    <string name="stock_current">Current at level %1$d (%%)</string>
+    <string name="stock_speed">Speed at level %1$d (%%)</string>
+    <string name="stock_hint">PAS and throttle can use the display limit or their own fixed speed. Level limits are percentages.</string>
+    <string name="stock_cap">Controller current cap</string>
+    <string name="stock_offline">Display disconnected or protocol changed</string>
+    <string-array name="stock_groups">
+        <item>Basic</item>
+        <item>Current</item>
+        <item>Speed</item>
+        <item>PAS</item>
+        <item>Throttle</item>
+        <item>Calibration</item>
+    </string-array>
+    <string-array name="stock_basic">
+        <item>Low voltage cutoff (V)</item>
+        <item>Maximum current (A)</item>
+        <item>Motor wheel size (in)</item>
+        <item>Sensor pulses per revolution</item>
+    </string-array>
+    <string-array name="stock_pas">
+        <item>Sensor type</item>
+        <item>Assist level</item>
+        <item>Speed limit (km/h)</item>
+        <item>Start current (%)</item>
+        <item>Slow start</item>
+        <item>Start pulses</item>
+        <item>Work mode</item>
+        <item>Stop delay</item>
+        <item>Current decay</item>
+        <item>Stop decay</item>
+        <item>Keep current (%)</item>
+    </string-array>
+    <string-array name="stock_throttle">
+        <item>Start voltage (V)</item>
+        <item>End voltage (V)</item>
+        <item>Control mode</item>
+        <item>Assist level</item>
+        <item>Speed limit (km/h)</item>
+        <item>Start current (%)</item>
+    </string-array>
+</resources>

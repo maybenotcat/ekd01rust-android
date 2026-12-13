@@ -10,5 +10,6 @@ import kotlinx.serialization.Serializable
 @Serializable data class ClientsRoute(val profile: String) : NavKey
 @Serializable data class CanMotorRoute(val profile: String) : NavKey
 @Serializable data class UartMotorRoute(val profile: String, val protocol: Int) : NavKey
+@Serializable data class StockBafangRoute(val profile: String) : NavKey
 @Serializable data class BbsMotorRoute(val profile: String) : NavKey
 @Serializable data class FirmwareRoute(val profile: String) : NavKey

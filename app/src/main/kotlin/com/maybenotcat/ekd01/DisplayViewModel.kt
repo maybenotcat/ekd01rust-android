@@ -56,6 +56,8 @@ class DisplayViewModel(application: Application) : AndroidViewModel(application)
     val batteries = mutableBatteries.asStateFlow()
     private val canEditors = mutableMapOf<ProfileId, CanMotorEditor>()
     private val bbsEditors = mutableMapOf<ProfileId, BbsMotorEditor>()
+    fun stockEditor(id: ProfileId, scope: kotlinx.coroutines.CoroutineScope) =
+        BafangUartMotorEditor(MotorOperations { opcode, payload -> app.devices.request(id, opcode, payload) }, scope)
     fun bbsEditor(id: ProfileId): BbsMotorEditor = bbsEditors.getOrPut(id) {
         BbsMotorEditor(MotorOperations { opcode, payload -> app.devices.request(id, opcode, payload) }, viewModelScope)
     }
