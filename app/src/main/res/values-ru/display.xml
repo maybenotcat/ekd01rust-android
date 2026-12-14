@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="forget_bond_failed">Не удалось удалить сопряжение. Дисплей можно забыть в настройках Bluetooth Android.</string>
     <string name="hold_walk">Удерживайте для ведения пешком</string>
     <string name="no_display">Нет дисплея</string>
     <string name="devices">Дисплеи</string>

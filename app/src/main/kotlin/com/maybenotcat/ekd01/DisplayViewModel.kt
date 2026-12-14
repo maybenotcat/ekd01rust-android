@@ -156,6 +156,7 @@ class DisplayViewModel(application: Application) : AndroidViewModel(application)
         if (walkProfile == id) stopWalk()
         app.devices.disconnect(id)
     }
+    fun reportForgetFailure(id: ProfileId) = report(id, app.getString(R.string.forget_bond_failed))
     fun forget(id: ProfileId) = execute(id) {
         if (walkProfile == id) stopWalk()
         app.forgetUpdater(id)

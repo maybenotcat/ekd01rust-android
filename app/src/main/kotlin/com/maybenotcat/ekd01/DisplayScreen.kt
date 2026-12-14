@@ -30,6 +30,7 @@ fun DisplayScreen(model: DisplayViewModel,
                   onSettings: (com.maybenotcat.ekd01.device.ProfileId) -> Unit,
                   onInformation: (com.maybenotcat.ekd01.device.ProfileId) -> Unit) {
     val state by model.state.collectAsStateWithLifecycle()
+    val context = androidx.compose.ui.platform.LocalContext.current
     val discovered by model.scanner.devices.collectAsStateWithLifecycle()
     val scanning by model.scanner.scanning.collectAsStateWithLifecycle()
     val scanError by model.scanner.error.collectAsStateWithLifecycle()
@@ -176,7 +177,15 @@ fun DisplayScreen(model: DisplayViewModel,
     }
     forgetting?.let { entry -> AlertDialog(onDismissRequest = { forgetting = null },
         title = { Text(stringResource(R.string.forget_profile)) }, text = { Text(stringResource(R.string.forget_profile_confirm, entry.name)) },
-        confirmButton = { TextButton(onClick = { model.forget(entry.id); forgetting = null }) { Text(stringResource(R.string.forget_profile)) } },
+        confirmButton = { TextButton(onClick = {
+            forgetting = null
+            val failed = { model.reportForgetFailure(entry.id) }
+            runCatching {
+                forgetSystemBond(context, entry.address,
+                    forgotten = { model.forget(entry.id) },
+                    failed = failed)
+            }.onFailure { failed() }
+        }) { Text(stringResource(R.string.forget_profile)) } },
         dismissButton = { TextButton(onClick = { forgetting = null }) { Text(stringResource(R.string.close)) } }) }
     renaming?.let { entry -> AlertDialog(onDismissRequest = { renaming = null },
         title = { Text(stringResource(R.string.rename_profile)) },

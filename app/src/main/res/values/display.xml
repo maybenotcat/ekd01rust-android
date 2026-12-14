@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="forget_bond_failed">Could not remove the Bluetooth pairing. You can forget the display in Android Bluetooth settings.</string>
     <string name="hold_walk">Hold for walk assistance</string>
     <string name="no_display">No display</string>
     <string name="devices">Displays</string>
