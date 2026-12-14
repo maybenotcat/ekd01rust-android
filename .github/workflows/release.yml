@@ -42,6 +42,7 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$RUN_ID" =~ ^[0-9]+$ ]]
+          [[ "$RELEASE_TAG" != nightly ]] || { echo "The nightly tag is reserved for automated builds" >&2; exit 1; }
           [[ "$RELEASE_TAG" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]]
           gh api "repos/$GH_REPO/git/matching-refs/tags/$RELEASE_TAG" |
             jq -e --arg ref "refs/tags/$RELEASE_TAG" 'all(.[]; .ref != $ref)' >/dev/null
