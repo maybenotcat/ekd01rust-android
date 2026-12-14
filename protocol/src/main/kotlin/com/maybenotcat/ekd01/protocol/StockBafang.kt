@@ -4,7 +4,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
 enum class StockGroup(val id: Int, val size: Int) {
-    ID(0x50, 19), GENERAL(0x51, 16), BASIC(0x52, 24), PAS(0x53, 11), THROTTLE(0x54, 6), CALIBRATION(0xfe, 2);
+    ID(0x50, 0), GENERAL(0x51, 16), BASIC(0x52, 24), PAS(0x53, 11), THROTTLE(0x54, 6), CALIBRATION(0xfe, 2);
 
     fun read(start: Boolean) = byteArrayOf(2, id.toByte(), if (start) 1 else 0)
 }
@@ -89,7 +89,7 @@ class StockBafang private constructor(
 
     companion object {
         fun decode(group: StockGroup, bytes: ByteArray): StockBafang {
-            require(bytes.size == 35)
+            require(bytes.size >= 35)
             val buffer = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
             fun next() = buffer.get().toInt() and 255
             require(next() == 1 && next() == 2 && next() == group.id)
@@ -99,7 +99,10 @@ class StockBafang private constructor(
             val cap = next()
             val error = next().takeUnless { it == 255 }
             val size = next()
-            require(size == if (status == StockStatus.READY || status == StockStatus.VERIFIED) group.size else 0)
+            val ready = status == StockStatus.READY || status == StockStatus.VERIFIED
+            if (!ready) require(size == 0)
+            else if (group != StockGroup.ID) require(size == group.size)
+            require(bytes.size == maxOf(35, 11 + size))
             return StockBafang(group, status, revision, cap.takeIf { it != 0 }, error,
                 List(size) { if (group == StockGroup.CALIBRATION) buffer.get().toInt() else next() })
         }

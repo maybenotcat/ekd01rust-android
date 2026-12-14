@@ -7,6 +7,17 @@ import org.junit.Test
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class StockBafangTest {
+    @Test fun firmwareVersionUsesDeclaredLength() {
+        for (size in listOf(0, 7, 19, 255)) {
+            val packet = ByteArray(maxOf(35, 11 + size))
+            frame(2, 1).copyInto(packet)
+            packet[2] = 0x50
+            packet[10] = size.toByte()
+            packet.fill(88, 11, 11 + size)
+            assertEquals(List(size) { 88 }, StockBafang.decode(StockGroup.ID, packet).values)
+        }
+    }
+
     private fun frame(status: Int, revision: Int, speed: Int = 25) = ByteArray(35).apply {
         this[0] = 1; this[1] = 2; this[2] = 0x53; this[3] = status.toByte()
         this[4] = revision.toByte(); this[9] = -1
