@@ -76,6 +76,7 @@ jobs:
     name: Publish signed APK to Telegram
     needs: release-apk
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && !github.event.deleted
+    environment: release
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions: {}
