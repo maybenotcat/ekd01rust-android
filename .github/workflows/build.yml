@@ -71,3 +71,35 @@ jobs:
           path: app/build/outputs/apk/release/EKD01-Android-unsigned.apk
           archive: false
           if-no-files-found: error
+
+  telegram:
+    name: Publish signed APK to Telegram
+    needs: release-apk
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && !github.event.deleted
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Download signed APK
+        uses: actions/download-artifact@v8
+        with:
+          name: EKD01-Android.apk
+          path: release
+      - name: Send APK
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          set -euo pipefail
+          : "${TELEGRAM_BOT_TOKEN:?Missing TELEGRAM_BOT_TOKEN}"
+          : "${TELEGRAM_CHAT_ID:?Missing TELEGRAM_CHAT_ID}"
+          subject=$(jq -r '(.head_commit.message // "") | split("\n")[0][:240]' "$GITHUB_EVENT_PATH")
+          caption=$(printf 'EKD01 Android — Build #%s\n%s · %s\n%s/%s/commit/%s' \
+            "$GITHUB_RUN_NUMBER" "${GITHUB_SHA:0:7}" "$subject" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_SHA")
+          test -s release/EKD01-Android.apk
+          curl --silent --show-error --fail-with-body --max-time 180 \
+            --form-string "chat_id=$TELEGRAM_CHAT_ID" \
+            --form-string "caption=$caption" \
+            -F 'document=@release/EKD01-Android.apk' \
+            "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/sendDocument" |
+            jq -e 'if .ok then true else error(.description) end'
