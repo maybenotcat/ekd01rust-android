@@ -23,6 +23,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.channels.Channel
@@ -126,7 +127,8 @@ internal class AndroidGattTransport(
             withTimeoutOrNull(20_000) { connected.await() }
                 ?: error(failure.record(context.getString(R.string.ble_connect_timeout)))
             val pairingRequested = consumePairingRequest()
-            if (device.bondState != BluetoothDevice.BOND_BONDED) {
+            val alreadyBonded = device.bondState == BluetoothDevice.BOND_BONDED
+            if (!alreadyBonded) {
                 pairing = true
                 onStatus(ConnectionStatus(ConnectionState.PAIRING))
                 try {
@@ -149,7 +151,7 @@ internal class AndroidGattTransport(
             val response = requireNotNull(service.getCharacteristic(WireProtocol.RESPONSE))
             check(requireGatt().setCharacteristicNotification(response, true))
             val cccd = requireNotNull(response.getDescriptor(CCCD))
-            execute(Operation.DESCRIPTOR, CCCD) {
+            execute(Operation.DESCRIPTOR, CCCD, retrySecurity = alreadyBonded) {
                 if (Build.VERSION.SDK_INT >= 33) {
                     requireGatt().writeDescriptor(cccd, BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE) == 0
                 } else {
@@ -265,11 +267,16 @@ internal class AndroidGattTransport(
         return true
     }
 
-    private suspend fun execute(kind: Operation, uuid: UUID?, start: () -> Boolean) = operations.withLock {
+    private suspend fun execute(
+        kind: Operation,
+        uuid: UUID?,
+        retrySecurity: Boolean = false,
+        start: () -> Boolean,
+    ) = operations.withLock {
         check(!closed)
         val caller = currentCoroutineContext()
         try {
-            retryGattWrite {
+            suspend fun submit() = retryGattWrite {
                 caller.ensureActive()
                 check(!closed)
                 val pending = Completion(kind, uuid, CompletableDeferred())
@@ -281,6 +288,17 @@ internal class AndroidGattTransport(
                         withTimeout(10_000) { pending.result.await() }
                     }
                 } finally { if (completion === pending) completion = null }
+            }
+            try {
+                submit()
+            } catch (error: GattOperationRejected) {
+                if (!retrySecurity || closed ||
+                    (error.status != BluetoothGatt.GATT_INSUFFICIENT_AUTHENTICATION &&
+                        error.status != BluetoothGatt.GATT_INSUFFICIENT_ENCRYPTION)
+                ) throw error
+                // Retry only a rejected subscription on the same connection.
+                delay(1_500)
+                submit()
             }
         } catch (error: Exception) {
             if (error is kotlinx.coroutines.CancellationException &&
@@ -304,7 +322,7 @@ internal class AndroidGattTransport(
         if (status == BluetoothGatt.GATT_SUCCESS) pending.result.complete(Unit)
         else if (kind == Operation.WRITE && status == BluetoothGatt.GATT_CONNECTION_CONGESTED)
             pending.result.completeExceptionally(GattWriteBusy("GATT write congested ($status)"))
-        else pending.result.completeExceptionally(IllegalStateException("GATT operation failed ($status)"))
+        else pending.result.completeExceptionally(GattOperationRejected(status))
     }
     private fun notification(client: BluetoothGatt, characteristic: BluetoothGattCharacteristic, bytes: ByteArray) {
         if (closed || client !== gatt || characteristic.uuid != WireProtocol.RESPONSE) return
@@ -325,5 +343,8 @@ internal class AndroidGattTransport(
         gatt?.let { it.disconnect(); it.close() }
         gatt = null
     }
+    private class GattOperationRejected(val status: Int) :
+        IllegalStateException("GATT operation failed ($status)")
+
     private companion object { val CCCD: UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb") }
 }
