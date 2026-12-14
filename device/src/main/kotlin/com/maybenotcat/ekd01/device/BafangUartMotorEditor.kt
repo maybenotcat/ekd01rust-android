@@ -11,6 +11,8 @@ data class StockEditorState(
     val busy: Boolean = false,
     val failed: Boolean = false,
     val identity: String? = null,
+    val voltageClass: Int? = null,
+    val identificationAttempted: Boolean = false,
 )
 
 /** One instance per connected profile and navigation session. Only polls may repeat. */
@@ -25,20 +27,36 @@ class BafangUartMotorEditor(private val operations: MotorOperations, private val
     }
 
     fun read(group: StockGroup) = submit(group) {
-        if (group == StockGroup.BASIC && state.value.identity == null) {
-            val identity = transfer(StockGroup.ID)
-            mutable.value = mutable.value.copy(identity = identity.values.map { it.toChar() }.joinToString(""))
+        if (group != StockGroup.CALIBRATION && !state.value.identificationAttempted) {
+            val general = optionalIdentity(StockGroup.GENERAL)
+            if (general != null) {
+                val model = general.values.subList(4, 8).map(Int::toChar).joinToString("")
+                val version = general.values.subList(10, 14).joinToString(".") {
+                    if (it in 48..57) it.toChar().toString() else it.toString()
+                }
+                mutable.value = mutable.value.copy(
+                    identity = "$model $version",
+                    voltageClass = general.values[14],
+                    identificationAttempted = true,
+                )
+            } else {
+                val version = optionalIdentity(StockGroup.ID)?.values?.map(Int::toChar)?.joinToString("")
+                mutable.value = mutable.value.copy(identity = version, identificationAttempted = true)
+            }
         }
         transfer(group)
     }
 
     fun write(before: StockBafang, field: Int, value: Int) {
-        if (before !== state.value.snapshot || before.values[field] == value) return
-        val packet = before.write(field, value)
+        if (before !== state.value.snapshot || before.fieldValue(field) == value) return
+        val packet = before.write(field, value, state.value.voltageClass)
         submit(before.group) {
             val after = transfer(before.group, packet)
             check(after.status == StockStatus.VERIFIED && after.revision != before.revision)
-            check(after.values == before.values.toMutableList().apply { set(field, value) })
+            val stored = if (before.group == StockGroup.BASIC && field == 23) {
+                (before.values[field] and 0xc0) or value
+            } else value
+            check(after.values == before.values.toMutableList().apply { set(field, stored) })
             after
         }
     }
@@ -59,6 +77,14 @@ class BafangUartMotorEditor(private val operations: MotorOperations, private val
         }
     }
 
+    private suspend fun optionalIdentity(group: StockGroup): StockBafang? = try {
+        withTimeoutOrNull(5_000) { transfer(group) }
+    } catch (cancel: CancellationException) {
+        throw cancel
+    } catch (_: Exception) {
+        null
+    }
+
     private suspend fun transfer(group: StockGroup, write: ByteArray? = null): StockBafang {
         val op = if (write == null) Opcode.MOTOR_READ else Opcode.MOTOR_WRITE
         val pending = StockBafang.decode(group, operations.request(op, write ?: group.read(true)))
@@ -75,7 +101,7 @@ class BafangUartMotorEditor(private val operations: MotorOperations, private val
 
     private fun submit(group: StockGroup, operation: suspend () -> StockBafang) {
         if (state.value.busy) return
-        mutable.value = StockEditorState(group, busy = true, identity = state.value.identity)
+        mutable.value = state.value.copy(group = group, snapshot = null, busy = true, failed = false)
         job = scope.launch {
             val result = try {
                 withTimeoutOrNull(20_000) { operation() }

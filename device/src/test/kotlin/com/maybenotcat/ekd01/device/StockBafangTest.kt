@@ -16,13 +16,30 @@ class StockBafangTest {
     @Test fun onlyOneWriteAndReadbackRequired() = runTest {
         val replies = ArrayDeque(listOf(frame(3, 0), frame(2, 1), frame(3, 1), frame(3, 1), frame(5, 2, 255)))
         val writes = mutableListOf<ByteArray>()
+        val reads = mutableListOf<Int>()
         val editor = BafangUartMotorEditor(MotorOperations { op, data ->
             if (op == Opcode.MOTOR_WRITE) writes += data
-            replies.removeFirst()
+            val group = data[1].toInt() and 255
+            if (op == Opcode.MOTOR_READ && data[2].toInt() == 1) reads += group
+            if (group == StockGroup.GENERAL.id) {
+                val start = data[2].toInt() == 1
+                frame(if (start) 3 else 2, if (start) 0 else 1).apply {
+                    this[2] = 0x51
+                    this[8] = 25
+                    if (!start) {
+                        this[10] = 16
+                        "SZBFSW06225021".encodeToByteArray().copyInto(this, 11)
+                        this[25] = 1
+                        this[26] = 25
+                    }
+                }
+            } else replies.removeFirst()
         }, this)
         editor.read(StockGroup.PAS)
         advanceUntilIdle()
         val initial = editor.state.value.snapshot!!
+        assertEquals(listOf(0x51, 0x53), reads)
+        assertEquals(1, editor.state.value.voltageClass)
         assertTrue(runCatching { initial.write(2, 99) }.isFailure)
         editor.write(initial, 2, 255)
         advanceUntilIdle()
@@ -34,7 +51,10 @@ class StockBafangTest {
 
     @Test fun unexpectedReadbackInvalidatesEditor() = runTest {
         val replies = ArrayDeque(listOf(frame(3, 0), frame(2, 1), frame(3, 1), frame(5, 2, 39)))
-        val editor = BafangUartMotorEditor(MotorOperations { _, _ -> replies.removeFirst() }, this)
+        val editor = BafangUartMotorEditor(MotorOperations { _, data ->
+            check(data[1].toInt() == 0x53) { "Unsupported identification group" }
+            replies.removeFirst()
+        }, this)
         editor.read(StockGroup.PAS)
         advanceUntilIdle()
         editor.write(editor.state.value.snapshot!!, 2, 40)

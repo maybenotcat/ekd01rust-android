@@ -4,7 +4,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
 enum class StockGroup(val id: Int, val size: Int) {
-    ID(0x50, 19), BASIC(0x52, 24), PAS(0x53, 11), THROTTLE(0x54, 6), CALIBRATION(0xfe, 2);
+    ID(0x50, 19), GENERAL(0x51, 16), BASIC(0x52, 24), PAS(0x53, 11), THROTTLE(0x54, 6), CALIBRATION(0xfe, 2);
 
     fun read(start: Boolean) = byteArrayOf(2, id.toByte(), if (start) 1 else 0)
 }
@@ -24,12 +24,23 @@ class StockBafang private constructor(
     val errorField: Int?, val values: List<Int>,
 ) {
     val ready get() = status == StockStatus.READY || status == StockStatus.VERIFIED
+    val speedSensorType get() = if (ready && group == StockGroup.BASIC) values[23] shr 6 else null
 
-    fun field(index: Int): StockField {
+    fun fieldValue(index: Int): Int =
+        if (group == StockGroup.BASIC && index == 23) values[index] and 63 else values[index]
+
+    fun field(index: Int, voltageClass: Int? = null): StockField {
         require(ready && index in values.indices)
         return when (group) {
             StockGroup.BASIC -> when (index) {
-                0 -> StockField(38..43)
+                0 -> StockField(when (voltageClass) {
+                    0 -> 18..22
+                    1 -> 28..32
+                    null, 2 -> 38..43
+                    3 -> 48..55
+                    4 -> 18..43
+                    else -> 18..55
+                })
                 1 -> StockField(0..(currentCap ?: 28))
                 22 -> StockField(32..60, scale = 2)
                 23 -> StockField(1..63)
@@ -61,8 +72,8 @@ class StockBafang private constructor(
     private fun header(size: Int) = ByteBuffer.allocate(size).order(ByteOrder.LITTLE_ENDIAN)
         .put(2.toByte()).put(group.id.toByte()).putInt(revision)
 
-    fun write(index: Int, value: Int): ByteArray {
-        require(field(index).accepts(value) && values[index] != value)
+    fun write(index: Int, value: Int, voltageClass: Int? = null): ByteArray {
+        require(field(index, voltageClass).accepts(value) && fieldValue(index) != value)
         return header(8).put(index.toByte()).put(value.toByte()).array()
     }
 
@@ -85,7 +96,7 @@ class StockBafang private constructor(
             val code = next()
             val status = StockStatus.entries.single { it.code == code }
             val revision = buffer.int
-            val cap = next().also { require(it == 0 || it == 28 || it == 30) }
+            val cap = next()
             val error = next().takeUnless { it == 255 }
             val size = next()
             require(size == if (status == StockStatus.READY || status == StockStatus.VERIFIED) group.size else 0)

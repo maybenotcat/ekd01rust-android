@@ -81,7 +81,7 @@ fun StockBafangScreen(editor: BafangUartMotorEditor, connected: Boolean, onClose
                             Page.CALIBRATION -> return@items
                         }
                         val field = page.fields[i]
-                        StockRow(label, data.field(field), data.values[field], page == Page.PAS && field == 6) {
+                        StockRow(label, data.field(field, state.voltageClass), data.fieldValue(field), page == Page.PAS && field == 6) {
                             editor.write(data, field, it)
                         }
                     }
