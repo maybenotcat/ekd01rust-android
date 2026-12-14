@@ -27,14 +27,16 @@ import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.UUID
 
 /** One object owns one BluetoothGatt, one operation queue and one reassembler. */
 @SuppressLint("MissingPermission")
-class AndroidGattTransport(
+internal class AndroidGattTransport(
     context: Context,
     private val device: BluetoothDevice,
     private val scope: CoroutineScope,
+    private val failure: LinkFailure,
     private val onFrame: suspend (Frame) -> Unit,
     private val onStatus: (ConnectionStatus) -> Unit,
 ) : DisplayTransport {
@@ -51,6 +53,7 @@ class AndroidGattTransport(
     @Volatile private var mtuPayload = 20
     @Volatile private var gatt: BluetoothGatt? = null
     @Volatile private var closed = false
+    @Volatile private var pairing = false
     @Volatile private var completion: Completion? = null
     private val receiver: Job = scope.launch {
         try {
@@ -74,9 +77,16 @@ class AndroidGattTransport(
                 connected.complete(Unit)
             } else if (newState == BluetoothProfile.STATE_DISCONNECTED || status != BluetoothGatt.GATT_SUCCESS) {
                 Log.w("Ekd01Gatt", "Disconnected: GATT $status")
-                connected.completeExceptionally(IllegalStateException("GATT disconnected ($status)"))
-                completion?.result?.completeExceptionally(IllegalStateException("GATT disconnected ($status)"))
-                onStatus(ConnectionStatus(ConnectionState.DISCONNECTED, "GATT $status"))
+                val stage = if (pairing) R.string.ble_pairing_ended else R.string.ble_link_ended
+                val detail = when (status) {
+                    5 -> R.string.ble_auth_failed
+                    6 -> R.string.ble_missing_key
+                    else -> R.string.ble_status
+                }
+                val reason = failure.record(context.getString(stage, context.getString(detail, status)))
+                connected.completeExceptionally(IllegalStateException(reason))
+                completion?.result?.completeExceptionally(IllegalStateException(reason))
+                onStatus(ConnectionStatus(ConnectionState.DISCONNECTED, reason))
                 close()
             }
         }
@@ -109,10 +119,17 @@ class AndroidGattTransport(
                 check(!closed)
                 gatt = requireNotNull(device.connectGatt(context, false, callback, BluetoothDevice.TRANSPORT_LE))
             }
-            withTimeout(20_000) { connected.await() }
+            withTimeoutOrNull(20_000) { connected.await() }
+                ?: error(failure.record(context.getString(R.string.ble_connect_timeout)))
             if (device.bondState != BluetoothDevice.BOND_BONDED) {
+                pairing = true
                 onStatus(ConnectionStatus(ConnectionState.PAIRING))
-                withTimeout(90_000) { pair() }
+                try {
+                    withTimeoutOrNull(90_000) { pair() }
+                        ?: error(failure.record(context.getString(R.string.ble_pair_timeout)))
+                } finally {
+                    pairing = false
+                }
             }
             check(!closed)
             execute(Operation.MTU, null) {
@@ -140,7 +157,7 @@ class AndroidGattTransport(
             onStatus(ConnectionStatus(ConnectionState.READY))
         } catch (error: Exception) {
             close()
-            onStatus(ConnectionStatus(ConnectionState.FAILED, error.message))
+            onStatus(ConnectionStatus(ConnectionState.FAILED, failure.reason(error.message)))
             throw error
         }
     }
@@ -162,7 +179,7 @@ class AndroidGattTransport(
                     when (state) {
                         BluetoothDevice.BOND_BONDED -> bonded.complete(Unit)
                         BluetoothDevice.BOND_NONE -> if (previous == BluetoothDevice.BOND_BONDING) bonded.completeExceptionally(
-                            IllegalStateException("Android did not complete pairing")
+                            IllegalStateException(failure.record(context.getString(R.string.ble_pair_failed)))
                         )
                     }
                 }
@@ -174,10 +191,10 @@ class AndroidGattTransport(
             )
             if (device.bondState == BluetoothDevice.BOND_BONDED) bonded.complete(Unit)
             else if (device.bondState != BluetoothDevice.BOND_BONDING && !device.createBond()) {
-                bonded.completeExceptionally(IllegalStateException("Cannot start pairing"))
+                bonded.completeExceptionally(IllegalStateException(failure.record(context.getString(R.string.ble_pair_start_failed))))
             }
             select<Unit> {
-                ended.onAwait { error("Display disconnected during pairing") }
+                ended.onAwait { error(failure.record(context.getString(R.string.ble_pair_closed))) }
                 bonded.onAwait { }
             }
         } finally {

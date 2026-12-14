@@ -1,3 +1,13 @@
 <resources>
     <string name="scan_location_required">Enable Location to scan for Bluetooth displays on Android 10/11.</string>
+    <string name="ble_pairing_ended">Bluetooth disconnected during pairing. %1$s</string>
+    <string name="ble_link_ended">Bluetooth disconnected. %1$s</string>
+    <string name="ble_auth_failed">Authentication failed (GATT %1$d).</string>
+    <string name="ble_missing_key">Pairing key unavailable (GATT %1$d).</string>
+    <string name="ble_status">GATT status %1$d.</string>
+    <string name="ble_connect_timeout">No Bluetooth connection within 20 seconds.</string>
+    <string name="ble_pair_timeout">Android did not finish pairing within 90 seconds.</string>
+    <string name="ble_pair_failed">Android did not complete pairing. Check that the pairing screen is open on the display.</string>
+    <string name="ble_pair_start_failed">Android could not start pairing.</string>
+    <string name="ble_pair_closed">The connection closed before pairing finished.</string>
 </resources>

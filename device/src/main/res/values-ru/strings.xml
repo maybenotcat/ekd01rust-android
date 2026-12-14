@@ -1,3 +1,13 @@
 <resources>
     <string name="scan_location_required">Для поиска Bluetooth-дисплеев на Android 10/11 включите геолокацию.</string>
+    <string name="ble_pairing_ended">Связь Bluetooth прервалась при сопряжении. %1$s</string>
+    <string name="ble_link_ended">Связь Bluetooth прервалась. %1$s</string>
+    <string name="ble_auth_failed">Ошибка аутентификации (GATT %1$d).</string>
+    <string name="ble_missing_key">Ключ сопряжения недоступен (GATT %1$d).</string>
+    <string name="ble_status">Код GATT %1$d.</string>
+    <string name="ble_connect_timeout">Не удалось подключиться по Bluetooth за 20 секунд.</string>
+    <string name="ble_pair_timeout">Android не завершил сопряжение за 90 секунд.</string>
+    <string name="ble_pair_failed">Android не завершил сопряжение. Проверьте, открыт ли на дисплее экран сопряжения.</string>
+    <string name="ble_pair_start_failed">Android не удалось начать сопряжение.</string>
+    <string name="ble_pair_closed">Соединение закрыто до завершения сопряжения.</string>
 </resources>

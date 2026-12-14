@@ -110,6 +110,7 @@ class DeviceRepository(
         while (currentCoroutineContext().isActive) {
             val profile = profiles.profiles.first().firstOrNull { it.id == id && it.reconnect } ?: return
             var session: DisplaySession? = null
+            val failure = LinkFailure()
             try {
                 val adapter = requireNotNull(manager?.adapter) { "Bluetooth LE unavailable" }
                 check(adapter.isEnabled) { "Bluetooth is disabled" }
@@ -117,7 +118,7 @@ class DeviceRepository(
                 lateinit var ownedSession: DisplaySession
                 val linkScope = CoroutineScope(currentCoroutineContext())
                 val transport = AndroidGattTransport(context, adapter.getRemoteDevice(profile.address), linkScope,
-                    onFrame = { ownedSession.receive(it) },
+                    failure = failure, onFrame = { ownedSession.receive(it) },
                     onStatus = { status ->
                         linkScope.launch {
                             if (registry.get(id) !== ownedSession) return@launch
@@ -158,7 +159,7 @@ class DeviceRepository(
                 }
             } catch (error: Exception) {
                 if (error is CancellationException && !currentCoroutineContext().isActive) throw error
-                update(id) { it.copy(connection = ConnectionStatus(ConnectionState.FAILED, error.message)) }
+                update(id) { it.copy(connection = ConnectionStatus(ConnectionState.FAILED, failure.reason(error.message))) }
             } finally {
                 withContext(NonCancellable) {
                     if (session != null && registry.get(id) === session) {

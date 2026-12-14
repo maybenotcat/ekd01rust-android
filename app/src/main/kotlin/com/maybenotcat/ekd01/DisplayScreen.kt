@@ -106,10 +106,6 @@ fun DisplayScreen(model: DisplayViewModel,
                     if (!ready) {
                         snapshot?.connection?.reason?.let {
                             MessageCard(it, error = true)
-                            if (profile?.stableIdentity != null) {
-                                Spacer(Modifier.height(8.dp))
-                                MessageCard(stringResource(R.string.pairing_recovery))
-                            }
                         }
                         if (profile != null) Button(onClick = { model.reconnect(profile.id) }, modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
                             Text(stringResource(R.string.connect))
