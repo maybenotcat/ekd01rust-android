@@ -1,4 +1,5 @@
 <resources>
+    <string name="ble_pair_manual">Open Pair on the display and tap Connect in the app to pair again.</string>
     <string name="scan_location_required">Enable Location to scan for Bluetooth displays on Android 10/11.</string>
     <string name="ble_pairing_ended">Bluetooth disconnected during pairing. %1$s</string>
     <string name="ble_link_ended">Bluetooth disconnected. %1$s</string>

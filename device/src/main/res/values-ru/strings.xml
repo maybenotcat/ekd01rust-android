@@ -1,4 +1,5 @@
 <resources>
+    <string name="ble_pair_manual">Откройте «Сопряжение» на дисплее и нажмите «Подключить» в приложении.</string>
     <string name="scan_location_required">Для поиска Bluetooth-дисплеев на Android 10/11 включите геолокацию.</string>
     <string name="ble_pairing_ended">Связь Bluetooth прервалась при сопряжении. %1$s</string>
     <string name="ble_link_ended">Связь Bluetooth прервалась. %1$s</string>

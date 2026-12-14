@@ -143,6 +143,7 @@ class DisplayViewModel(application: Application) : AndroidViewModel(application)
         val profile = existing?.copy(reconnect = true) ?: DisplayProfile(
             ProfileId(UUID.randomUUID().toString()), display.name, display.address, reconnect = true)
         app.profiles.put(profile)
+        app.devices.retryNow(profile.id)
         app.profiles.select(profile.id)
         startService()
     }

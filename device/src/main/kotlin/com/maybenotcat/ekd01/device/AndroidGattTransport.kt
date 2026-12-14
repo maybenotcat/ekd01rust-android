@@ -21,6 +21,10 @@ import com.maybenotcat.ekd01.protocol.WireProtocol
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
@@ -111,7 +115,7 @@ internal class AndroidGattTransport(
         }
     }
 
-    suspend fun connect() {
+    suspend fun connect(consumePairingRequest: () -> Boolean) {
         check(gatt == null && !closed)
         onStatus(ConnectionStatus(ConnectionState.CONNECTING))
         try {
@@ -121,11 +125,12 @@ internal class AndroidGattTransport(
             }
             withTimeoutOrNull(20_000) { connected.await() }
                 ?: error(failure.record(context.getString(R.string.ble_connect_timeout)))
+            val pairingRequested = consumePairingRequest()
             if (device.bondState != BluetoothDevice.BOND_BONDED) {
                 pairing = true
                 onStatus(ConnectionStatus(ConnectionState.PAIRING))
                 try {
-                    withTimeoutOrNull(90_000) { pair() }
+                    withTimeoutOrNull(90_000) { pair(pairingRequested) }
                         ?: error(failure.record(context.getString(R.string.ble_pair_timeout)))
                 } finally {
                     pairing = false
@@ -162,7 +167,7 @@ internal class AndroidGattTransport(
         }
     }
 
-    private suspend fun pair() {
+    private suspend fun pair(pairingRequested: Boolean) {
         var bondReceiver: BroadcastReceiver? = null
         try {
             val bonded = CompletableDeferred<Unit>()
@@ -190,8 +195,14 @@ internal class AndroidGattTransport(
                 ContextCompat.RECEIVER_EXPORTED,
             )
             if (device.bondState == BluetoothDevice.BOND_BONDED) bonded.complete(Unit)
-            else if (device.bondState != BluetoothDevice.BOND_BONDING && !device.createBond()) {
-                bonded.completeExceptionally(IllegalStateException(failure.record(context.getString(R.string.ble_pair_start_failed))))
+            else if (device.bondState != BluetoothDevice.BOND_BONDING) {
+                if (!pairingRequested) {
+                    error(failure.record(context.getString(R.string.ble_pair_manual)))
+                }
+                if (!device.createBond() && device.bondState !in listOf(BluetoothDevice.BOND_BONDING, BluetoothDevice.BOND_BONDED)) {
+                    error(failure.record(context.getString(R.string.ble_pair_start_failed)))
+                }
+                if (device.bondState == BluetoothDevice.BOND_BONDED) bonded.complete(Unit)
             }
             select<Unit> {
                 ended.onAwait { error(failure.record(context.getString(R.string.ble_pair_closed))) }
@@ -256,17 +267,25 @@ internal class AndroidGattTransport(
 
     private suspend fun execute(kind: Operation, uuid: UUID?, start: () -> Boolean) = operations.withLock {
         check(!closed)
+        val caller = currentCoroutineContext()
         try {
             retryGattWrite {
+                caller.ensureActive()
                 check(!closed)
                 val pending = Completion(kind, uuid, CompletableDeferred())
                 completion = pending
                 try {
                     check(start()) { "GATT $kind operation was not accepted" }
-                    withTimeout(10_000) { pending.result.await() }
+                    // Keep the queue occupied until the submitted operation settles.
+                    withContext(NonCancellable) {
+                        withTimeout(10_000) { pending.result.await() }
+                    }
                 } finally { if (completion === pending) completion = null }
             }
         } catch (error: Exception) {
+            if (error is kotlinx.coroutines.CancellationException &&
+                error !is kotlinx.coroutines.TimeoutCancellationException
+            ) throw error
             // A late callback must never satisfy a subsequent operation.
             val reason = "GATT $kind/$uuid: ${error.message ?: error.javaClass.simpleName}"
             Log.w("Ekd01Gatt", reason)
@@ -275,6 +294,7 @@ internal class AndroidGattTransport(
             close()
             throw error
         }
+        caller.ensureActive()
     }
 
     private fun complete(client: BluetoothGatt, kind: Operation, uuid: UUID?, status: Int) {

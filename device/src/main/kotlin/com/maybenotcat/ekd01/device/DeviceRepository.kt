@@ -58,7 +58,11 @@ class DeviceRepository(
     private val connections = mutableMapOf<ProfileId, Job>()
     private val retries = mutableMapOf<ProfileId, Channel<Unit>>()
     private val bleDispatcher = Dispatchers.IO.limitedParallelism(1)
-    fun retryNow(id: ProfileId) { retries[id]?.trySend(Unit) }
+    fun retryNow(id: ProfileId) {
+        if (snapshots.value[id]?.connection?.state != ConnectionState.READY) {
+            retries.getOrPut(id) { Channel(Channel.CONFLATED) }.trySend(Unit)
+        }
+    }
     private var profileMonitor: Job? = null
     private val mutableSnapshots = MutableStateFlow<Map<ProfileId, DeviceSnapshot>>(emptyMap())
     val snapshots = mutableSnapshots.asStateFlow()
@@ -83,8 +87,7 @@ class DeviceRepository(
                 }
                 for (profile in entries.filter { it.reconnect }) {
                     if (connections[profile.id]?.isActive != true) {
-                        val retry = Channel<Unit>(Channel.CONFLATED)
-                        retries[profile.id] = retry
+                        val retry = retries.getOrPut(profile.id) { Channel(Channel.CONFLATED) }
                         connections[profile.id] = scope.launch(bleDispatcher) { maintain(profile.id, retry) }
                     }
                 }
@@ -107,6 +110,7 @@ class DeviceRepository(
     }
     private suspend fun maintain(id: ProfileId, retrySignal: Channel<Unit>) {
         var retry = 2000L
+        var manualRetry = false
         while (currentCoroutineContext().isActive) {
             val profile = profiles.profiles.first().firstOrNull { it.id == id && it.reconnect } ?: return
             var session: DisplaySession? = null
@@ -133,7 +137,11 @@ class DeviceRepository(
                 ownedSession = DisplaySession(id, transport, scope)
                 session = ownedSession
                 registry.attach(ownedSession)
-                transport.connect()
+                transport.connect {
+                    val requested = retrySignal.tryReceive().isSuccess || manualRetry
+                    manualRetry = false
+                    requested
+                }
                 val identity = JSONObject(ResponseCodec.payload(ownedSession.request(Opcode.IDENTITY, byteArrayOf())).decodeToString())
                 require(identity.getInt("protocol") == 2)
                 val stable = identity.getString("id")
@@ -146,6 +154,7 @@ class DeviceRepository(
                 update(id) { it.copy(connection = ready, sessionGeneration = it.sessionGeneration + 1, buildId = identity.getString("build"), commitId = identity.optString("commit").takeIf { value -> value.isNotBlank() }, modifiedBuild = identity.optBoolean("modified"), hardware = identity.getString("hardware"), motorProtocol = identity.getInt("motor"),
                     capabilities = (0 until caps.length()).map { index -> caps.getString(index) }.toSet()) }
                 retry = 2000
+                retrySignal.tryReceive()
                 ownedSession.bulk(id in bulkProfiles.value)
                 while (currentCoroutineContext().isActive && ownedSession.status.value.state == ConnectionState.READY) {
                     if (id in bulkProfiles.value) { delay(250); continue }
@@ -169,7 +178,9 @@ class DeviceRepository(
                     session?.disconnect()
                 }
             }
-            withTimeoutOrNull(retry) { retrySignal.receiveCatching() }
+            val signal = withTimeoutOrNull(retry) { retrySignal.receiveCatching() }
+            if (signal?.isClosed == true) return
+            manualRetry = signal?.isSuccess == true
             retry = (retry * 2).coerceAtMost(30_000)
         }
     }
