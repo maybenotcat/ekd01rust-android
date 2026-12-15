@@ -27,7 +27,7 @@ class BafangUartMotorEditor(private val operations: MotorOperations, private val
     }
 
     fun read(group: StockGroup) = submit(group) {
-        if (group != StockGroup.CALIBRATION && !state.value.identificationAttempted) {
+        if (!state.value.identificationAttempted) {
             val general = optionalIdentity(StockGroup.GENERAL)
             if (general != null) {
                 val model = general.values.subList(4, 8).map(Int::toChar).joinToString("")
@@ -57,22 +57,6 @@ class BafangUartMotorEditor(private val operations: MotorOperations, private val
                 (before.values[field] and 0xc0) or value
             } else value
             check(after.values == before.values.toMutableList().apply { set(field, stored) })
-            after
-        }
-    }
-
-    fun calibrate(before: StockBafang, action: StockCalibration) {
-        if (before !== state.value.snapshot) return
-        val packet = before.calibrate(action)
-        submit(before.group) {
-            val after = transfer(before.group, packet)
-            check(after.revision != before.revision)
-            val current = before.values[1]
-            when (action) {
-                StockCalibration.SAVE -> check(after.status == StockStatus.VERIFIED && after.values == listOf(current, current))
-                StockCalibration.INCREASE -> check(after.values[1] == current + 1)
-                StockCalibration.DECREASE -> check(after.values[1] == current - 1)
-            }
             after
         }
     }

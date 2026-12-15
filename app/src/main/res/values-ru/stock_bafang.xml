@@ -6,8 +6,6 @@
     <string name="stock_default_value">По умолчанию</string>
     <string name="stock_failed">Не удалось подтвердить настройки контроллера. Обновите данные перед изменением.</string>
     <string name="stock_verified">Запись проверена</string>
-    <string name="stock_live">Текущая поправка</string>
-    <string name="stock_saved">Сохранённая поправка</string>
     <string name="stock_current">Ток уровня %1$d (%%)</string>
     <string name="stock_speed">Скорость уровня %1$d (%%)</string>
     <string name="stock_hint">PAS и ручка газа могут брать лимит с дисплея или использовать свою скорость. Лимиты уровней задаются в процентах.</string>
@@ -19,7 +17,6 @@
         <item>Скорость</item>
         <item>PAS</item>
         <item>Ручка газа</item>
-        <item>Калибровка</item>
     </string-array>
     <string-array name="stock_basic">
         <item>Порог отключения (В)</item>

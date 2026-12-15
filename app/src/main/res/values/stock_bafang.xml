@@ -6,8 +6,6 @@
     <string name="stock_default_value">Default</string>
     <string name="stock_failed">Could not confirm controller settings. Reload before editing.</string>
     <string name="stock_verified">Saved and verified</string>
-    <string name="stock_live">Live correction</string>
-    <string name="stock_saved">Saved correction</string>
     <string name="stock_current">Current at level %1$d (%%)</string>
     <string name="stock_speed">Speed at level %1$d (%%)</string>
     <string name="stock_hint">PAS and throttle can use the display limit or their own fixed speed. Level limits are percentages.</string>
@@ -19,7 +17,6 @@
         <item>Speed</item>
         <item>PAS</item>
         <item>Throttle</item>
-        <item>Calibration</item>
     </string-array>
     <string-array name="stock_basic">
         <item>Low voltage cutoff (V)</item>

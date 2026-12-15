@@ -21,7 +21,6 @@ private enum class Page(val group: StockGroup, val fields: List<Int>) {
     SPEED(StockGroup.BASIC, (12..21).toList()),
     PAS(StockGroup.PAS, (0..10).toList()),
     THROTTLE(StockGroup.THROTTLE, (0..5).toList()),
-    CALIBRATION(StockGroup.CALIBRATION, emptyList()),
 }
 
 @Composable
@@ -59,49 +58,31 @@ fun StockBafangScreen(editor: BafangUartMotorEditor, connected: Boolean, onClose
         if (data.status == StockStatus.VERIFIED) Text(stringResource(R.string.stock_verified), color = MaterialTheme.colorScheme.primary)
         key(page) {
             LazyColumn {
-                if (page == Page.CALIBRATION) {
-                    item { CalibrationControls(data, editor) }
-                } else {
-                    if (page == Page.PAS || page == Page.THROTTLE) item {
-                        Text(stringResource(R.string.stock_speed_hint), style = MaterialTheme.typography.bodyMedium)
+                if (page == Page.PAS || page == Page.THROTTLE) item {
+                    Text(stringResource(R.string.stock_speed_hint), style = MaterialTheme.typography.bodyMedium)
+                }
+                if (page == Page.BASIC) item {
+                    Text(stringResource(R.string.stock_hint), style = MaterialTheme.typography.bodySmall)
+                    data.currentCap?.let { cap ->
+                        Text(stringResource(R.string.stock_cap) + " · $cap A", style = MaterialTheme.typography.labelMedium)
                     }
-                    if (page == Page.BASIC) item {
-                        Text(stringResource(R.string.stock_hint), style = MaterialTheme.typography.bodySmall)
-                        data.currentCap?.let { cap ->
-                            Text(stringResource(R.string.stock_cap) + " · $cap A", style = MaterialTheme.typography.labelMedium)
-                        }
+                }
+                items(page.fields.size) { i ->
+                    val label = when (page) {
+                        Page.BASIC -> stringArrayResource(R.array.stock_basic)[i]
+                        Page.CURRENT -> stringResource(R.string.stock_current, i)
+                        Page.SPEED -> stringResource(R.string.stock_speed, i)
+                        Page.PAS -> stringArrayResource(R.array.stock_pas)[i]
+                        Page.THROTTLE -> stringArrayResource(R.array.stock_throttle)[i]
                     }
-                    items(page.fields.size) { i ->
-                        val label = when (page) {
-                            Page.BASIC -> stringArrayResource(R.array.stock_basic)[i]
-                            Page.CURRENT -> stringResource(R.string.stock_current, i)
-                            Page.SPEED -> stringResource(R.string.stock_speed, i)
-                            Page.PAS -> stringArrayResource(R.array.stock_pas)[i]
-                            Page.THROTTLE -> stringArrayResource(R.array.stock_throttle)[i]
-                            Page.CALIBRATION -> return@items
-                        }
-                        val field = page.fields[i]
-                        StockRow(label, data.field(field, state.voltageClass), data.fieldValue(field), page == Page.PAS && field == 6) {
-                            editor.write(data, field, it)
-                        }
+                    val field = page.fields[i]
+                    StockRow(label, data.field(field, state.voltageClass), data.fieldValue(field), page == Page.PAS && field == 6) {
+                        editor.write(data, field, it)
                     }
                 }
             }
         }
     }
-}
-
-@Composable
-private fun CalibrationControls(data: StockBafang, editor: BafangUartMotorEditor) {
-    val (saved, current) = data.values
-    ListItem(headlineContent = { Text(stringResource(R.string.stock_saved)) }, trailingContent = { Text("$saved") })
-    ListItem(headlineContent = { Text(stringResource(R.string.stock_live)) }, trailingContent = { Text("$current") })
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-        OutlinedButton(enabled = current > -32, onClick = { editor.calibrate(data, StockCalibration.DECREASE) }) { Text("−") }
-        OutlinedButton(enabled = current < 32, onClick = { editor.calibrate(data, StockCalibration.INCREASE) }) { Text("+") }
-    }
-    Button(enabled = current != saved, modifier = Modifier.fillMaxWidth(),
-        onClick = { editor.calibrate(data, StockCalibration.SAVE) }) { Text(stringResource(R.string.stock_save)) }
 }
 
 @Composable
