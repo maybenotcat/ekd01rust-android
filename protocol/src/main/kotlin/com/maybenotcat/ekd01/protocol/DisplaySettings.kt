@@ -21,6 +21,9 @@ data class DisplaySettings(val revision: Long, val values: Map<DisplaySetting, I
         if (action == DisplayAction.SET_CLOCK) bytes.put(hour.toByte()).put(minute.toByte())
         return bytes.array()
     }
+    fun setClock(time: java.time.LocalTime): ByteArray =
+        action(DisplayAction.SET_CLOCK, time.hour, time.minute) + time.second.toByte()
+
     fun write(field: DisplaySetting, value: Int): ByteArray = ByteBuffer.allocate(10)
         .order(ByteOrder.LITTLE_ENDIAN).putInt(revision.toInt()).putShort(field.id.toShort()).putInt(value).array()
 

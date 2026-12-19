@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.bluetooth.BluetoothManager
 import android.content.Context
 import android.os.SystemClock
+import com.maybenotcat.ekd01.protocol.DisplaySettings
 import com.maybenotcat.ekd01.protocol.Opcode
 import com.maybenotcat.ekd01.protocol.ResponseCodec
 import com.maybenotcat.ekd01.protocol.RemoteOperationException
@@ -149,15 +150,31 @@ class DeviceRepository(
                 require(!claimed && stable.isNotBlank())
                 if (profile.stableIdentity == null) profiles.update(id) { it.copy(stableIdentity = stable) }
                 val caps = identity.getJSONArray("capabilities")
+                val capabilities = (0 until caps.length()).map { caps.getString(it) }.toSet()
                 val ready = readiness.verify(stable, claimed)
                 ownedSession.setStatus(ready)
                 update(id) { it.copy(connection = ready, sessionGeneration = it.sessionGeneration + 1, buildId = identity.getString("build"), commitId = identity.optString("commit").takeIf { value -> value.isNotBlank() }, modifiedBuild = identity.optBoolean("modified"), hardware = identity.getString("hardware"), motorProtocol = identity.getInt("motor"),
-                    capabilities = (0 until caps.length()).map { index -> caps.getString(index) }.toSet()) }
+                    capabilities = capabilities) }
                 retry = 2000
                 retrySignal.tryReceive()
                 ownedSession.bulk(id in bulkProfiles.value)
+                var clockAttempts = if ("clock-seconds" in capabilities) 3 else 0
                 while (currentCoroutineContext().isActive && ownedSession.status.value.state == ConnectionState.READY) {
                     if (id in bulkProfiles.value) { delay(250); continue }
+                    if (clockAttempts > 0) {
+                        clockAttempts--
+                        try {
+                            val settings = DisplaySettings.decode(ResponseCodec.payload(
+                                ownedSession.request(Opcode.SETTINGS_READ, byteArrayOf())))
+                            val command = settings.setClock(java.time.LocalTime.now())
+                            ResponseCodec.payload(ownedSession.request(Opcode.ACTION, command))
+                            clockAttempts = 0
+                        } catch (error: RemoteOperationException) {
+                            if (error.status != ResponseStatus.BUSY && error.status != ResponseStatus.CONFLICT) {
+                                clockAttempts = 0
+                            }
+                        }
+                    }
                     try {
                         val telemetry = Telemetry.decode(ResponseCodec.payload(ownedSession.request(Opcode.TELEMETRY, byteArrayOf())))
                         update(id) { it.copy(telemetry = telemetry, receivedMillis = SystemClock.elapsedRealtime()) }
